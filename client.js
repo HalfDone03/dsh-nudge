@@ -599,7 +599,7 @@ const ROLE_LOOK = {
 			]],
 			["when", [
 				["showWhenFocused", true],
-				["suppressWhenFullscreen", true],
+				["suppressWhenFullscreen", false],
 				["alertOnToolError", true],
 				["quietToolErrors", true],
 			]],

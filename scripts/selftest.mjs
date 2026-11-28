@@ -26,7 +26,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import vm from "node:vm";
 import { inflateSync } from "node:zlib";
 
-import { AlertCenter, DEFAULTS, PopupRunner, buildConfigSchema, createPlugin, footerOf, inMuteRange, isVolatileRef, liveConfig, normalizeConfig, speechTextOf } from "../lib/index.js";
+import { AlertCenter, DEFAULTS, PopupRunner, buildConfigSchema, createPlugin, footerOf, helperSuppressFlags, inMuteRange, isVolatileRef, liveConfig, normalizeConfig, speechTextOf } from "../lib/index.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
@@ -197,7 +197,7 @@ function withinTolerance(actual, expected) {
 
 /** 1. 配置校验 ---- */
 const defaults = normalizeConfig(undefined);
-// 真起窗口的几段不能看当前桌面是什么：前台是游戏、视频、甚至只剩桌面（Progman 的矩形
+// 真起窗口的几段显式关掉全屏抑制：抑制逻辑本身由第 6 组的源码断言兜着。
 // 正好等于整块显示器）时，全屏抑制会让卡片整批不弹。所以 live 段显式关掉它，
 // 抑制逻辑本身由第 6 组的源码断言兜着。
 const liveDefaults = { ...defaults, suppressWhenFullscreen: false };
@@ -209,7 +209,7 @@ checkThrows("muteRanges 格式非法抛错", () => normalizeConfig({ muteRanges:
 checkThrows("muteRanges 小时越界抛错", () => normalizeConfig({ muteRanges: ["25:00-08:00"] }));
 checkThrows("muteRanges 分钟越界抛错", () => normalizeConfig({ muteRanges: ["22:60-08:00"] }));
 checkThrows("kinds 非对象抛错", () => normalizeConfig({ kinds: ["completed"] }));
-check("默认全屏时不打扰", defaults.suppressWhenFullscreen === true, String(defaults.suppressWhenFullscreen));
+check("默认全屏也提醒（不打扰默认关）", defaults.suppressWhenFullscreen === false, String(defaults.suppressWhenFullscreen));
 check("默认回合中途报错不打扰", defaults.quietToolErrors === true && DEFAULTS.quietToolErrors === true, String(defaults.quietToolErrors));
 checkThrows("quietToolErrors 非布尔抛错", () => normalizeConfig({ quietToolErrors: "yes" }));
 checkThrows("suppressWhenFullscreen 非布尔抛错", () => normalizeConfig({ suppressWhenFullscreen: "yes" }));
@@ -992,8 +992,12 @@ check("全屏抑制：shell 查询与前景矩形两道判断都在",
 		&& popupSource.includes("function Test-ForegroundFullscreen"),
 	"fullscreen guard");
 check("全屏抑制开关由宿主按配置传给 helper",
-	indexSource.includes('if (this.config.suppressWhenFullscreen) args.push("-SuppressWhenFullscreen")'),
-	"spawn args");
+	helperSuppressFlags(normalizeConfig({})).length === 0
+		&& helperSuppressFlags(normalizeConfig({ suppressWhenFullscreen: true })).includes("-SuppressWhenFullscreen")
+		&& helperSuppressFlags(normalizeConfig({ showWhenFocused: false })).includes("-SuppressWhenForeground")
+		&& indexSource.includes("args.push(...helperSuppressFlags(this.config));"),
+	"spawn args",
+);
 check("桌面、任务栏与最大化窗口不算全屏",
 	popupSource.includes("$script:ShellWindowClasses") && popupSource.includes("'Progman'")
 		&& popupSource.includes("'WorkerW'") && popupSource.includes("IsZoomed($hwnd)")

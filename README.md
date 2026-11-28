@@ -7,7 +7,7 @@ DSH（DeepSeek Harness）插件：会话里**任务完成**、**需要你选择*
 也可以让整张卡**鼠标穿透**，只当提示用。
 
 - **纯 Windows**：卡片是 `powershell.exe -STA` 起的一次性 WPF 进程，不依赖 Electron 的 `Notification`。
-- **不打断你**：`WS_EX_NOACTIVATE` 窗口，永不被激活；前台是全屏应用（游戏 / 放映 / 演示）时整批不弹。
+- **不打断你**：`WS_EX_NOACTIVATE` 窗口，永不被激活；**默认全屏时也提醒**（游戏 / 放映 / 演示照弹），不想被打断可在「什么时候弹」组打开「全屏不打扰」。
 - **自带设置页**：`设置 → 提醒弹窗`，十组配置，改完点「应用」立刻生效，不用重启。
 
 ## 截图
@@ -168,7 +168,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1
     rememberPosition: true # 记住拖过的位置与尺寸（高度始终跟内容走）
     placementFile: ''      # 位置记忆文件；留空 = %LOCALAPPDATA%\dsh-nudge\placement.json
     showWhenFocused: true  # DSH 在前台时也弹
-    suppressWhenFullscreen: true  # 前台是全屏应用时整批不弹
+    suppressWhenFullscreen: false # 前台是全屏应用（游戏/放映）时不弹；默认关，全屏时也提醒，想避免打断再开
     mergeWindowMs: 150    # 合并窗口（毫秒）
     maxItems: 8            # 一张卡最多列几条 1..20
     alertOnToolError: true # 单个工具调用失败也算「失败」提醒
@@ -335,8 +335,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\lib\popup.ps1 -ListVoices
   **进程、窗口、位置、尺寸都不动**。走「关掉再弹一张」的话，光 PowerShell + WPF 冷启动就要 ~900ms。
 - **同一时刻只有一张卡**：`Local\dsh-nudge-card` 互斥量选主，后来者 Set 一下 `Local\dsh-nudge-replace`
   把在位那张请走（200ms 轮询、UI 线程上关窗），再接管位置。拿不到命名对象时退回「每批一张」，不会因此不弹。
-- **全屏不打断**：先问系统「现在适合打扰吗」（`SHQueryUserNotificationState`），再看前台窗口是否正好盖满
-  物理屏。桌面本身（`Progman` / `WorkerW`）、任务栏、最大化窗口都不算全屏。两道检查都是只读查询：
+- **全屏不打断（可选，默认关）**：先问系统「现在适合打扰吗」（`SHQueryUserNotificationState`），再看前台窗口是否正好盖满
+  物理屏。默认关闭，就是为了「后台任务完成时，前台玩游戏也能收到提醒」。桌面本身（`Progman` / `WorkerW`）、任务栏、最大化窗口都不算全屏。两道检查都是只读查询：
   不挂钩子、不抓输入、不碰游戏窗口。
 - **不抢焦点**：`WS_EX_NOACTIVATE`，永不被激活；指针移动超过 4px 才开始拖动，纯点击不进入系统拖动循环；
   弹出后 320ms 内落下的点击会被忽略。

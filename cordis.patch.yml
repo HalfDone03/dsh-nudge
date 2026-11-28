@@ -21,7 +21,7 @@
         # clickThrough 打开后整张卡鼠标穿透，点下去落到后面的窗口，只当提示
         clickToFocus: true
         clickThrough: false
-        suppressWhenFullscreen: true
+        suppressWhenFullscreen: false
         # 配色：auto 跟随 Windows 的深浅色设置，也可以固定 dark / light
         theme: auto
         # 调试开关：true 时把每次弹出的 payload 追加落盘（debugFile 留空 = %TEMP%\dsh-nudge-payloads.jsonl）

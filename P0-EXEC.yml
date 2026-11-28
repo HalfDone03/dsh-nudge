@@ -2,41 +2,43 @@ version: 1
 summary: { total: 6, passed: 6, failed: 0 }
 checks:
   - id: C1
-    assert: "试听按钮不再被语音总开关禁用"
-    run: "grep -n 'disabled: disabled' client.js（试听那行）"
-    expect: "不含 sound.enabled"
-    measured: "disabled（仅页面级），title 写明总开关只影响真实提醒"
-    result: pass
-    source: 根因1
-  - id: C2
-    assert: "试听 payload 强制 enabled"
-    run: "grep -n 'trialSound.enabled = true' lib/index.js"
-    expect: "存在"
-    measured: "存在 @1083"
-    result: pass
-  - id: C3
-    assert: "真实提醒仍尊重总开关"
-    run: "node -e soundFor(enabled:false).enabled"
+    assert: "suppressWhenFullscreen 默认改为 false"
+    run: "node -e \"import('./lib/index.js').then(m=>console.log(m.DEFAULTS.suppressWhenFullscreen))\""
     expect: "false"
     measured: "false"
     result: pass
-  - id: C4
-    assert: "真机 -SoundOnly 在 enabled:true 时出声"
-    run: "powershell -File lib/popup.ps1 -PayloadFile <试听payload> -SoundOnly"
-    expect: "sound ok:true"
-    measured: "{\"mode\":\"tts\",\"ok\":true,\"voice\":\"Microsoft Huihui Desktop\"}"
+    source: 根因
+  - id: C2
+    assert: "三处默认同步（DEFAULTS / GROUP_DEFAULTS / patch）"
+    run: "grep -n 'suppressWhenFullscreen' lib/index.js client.js cordis.patch.yml"
+    expect: "全为 false"
+    measured: "lib:205 false、client:602 false、patch:24 false"
+    result: pass
+    source: 一致性
+  - id: C3
+    assert: "默认配置不向 helper 传全屏抑制开关"
+    run: "node -e helperSuppressFlags(normalizeConfig({}))"
+    expect: "[]"
+    measured: "[]（开启时 [\"-SuppressWhenFullscreen\"]）"
     result: pass
     source: 端到端
+  - id: C4
+    assert: "默认路径真机正常弹卡"
+    run: "powershell -File lib/popup.ps1 -PayloadFile <payload> -StaySeconds 2"
+    expect: "type=shown"
+    measured: "type=shown（非全屏桌面）"
+    result: pass
+    source: 真机
   - id: C5
     assert: "自检全绿"
     run: "node scripts/selftest.mjs 2>&1 | tail -1"
-    expect: "ALL PASS (>=327)"
+    expect: "ALL PASS"
     measured: "ALL PASS (327 checks)"
     result: pass
     source: 自检
   - id: C6
     assert: "探针与 ASCII"
-    run: "4 个 probe-*.ps1 + popup 非 ASCII 统计"
+    run: "4 个 probe-*.ps1 + popup 非 ASCII"
     expect: "全 PROBE OK；0"
     measured: "4/4 PROBE OK；ASCII 0"
     result: pass
