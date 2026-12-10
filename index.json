@@ -66,12 +66,12 @@
       },
       "versions": [
         {
-          "version": "2.3.7",
-          "publishTimestamp": 1795922093,
+          "version": "2.3.8",
+          "publishTimestamp": 1796962430,
           "source": {
             "type": "git",
             "url": "https://github.com/HalfDone03/dsh-nudge",
-            "commit": "ab50f519fa3aaccf040e0aae3a9732bffad92af7"
+            "commit": "c44978c157455d4c8bfe566eaa314e9ff538f01c"
           },
           "engines": {
             "dsh": ">=0.2.1-rc.2"
