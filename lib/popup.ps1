@@ -678,8 +678,11 @@ function Start-CardSound {
                 return
             } catch { }
         }
+        # No neural audio and no bundled clip: keep talking with system speech
+        # instead of going silent (that is what "voice sometimes works" felt like).
         if (Play-PresetClip) { return }
-        Write-Status @{ type = 'sound'; mode = 'preset'; ok = $false; reason = 'missing' }
+        Write-Status @{ type = 'sound'; mode = 'preset'; ok = $false; reason = 'missing'; degraded = 'fallback-tts' }
+        $script:Sound.Source = 'tts'
     }
     if ($script:Sound.Source -eq 'file') {
         $path = $script:Sound.File

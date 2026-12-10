@@ -1706,6 +1706,10 @@ const ROLE_LOOK = {
 						disabled,
 						onChange: (next) => write("sound.enabled", next),
 					}),
+					bool("sound.enabled")
+						? null
+						: h("p", { className: "dsh-nudge-warn", key: "soundoff" },
+							"语音现在是关的，所以提醒不会出声。如果你没主动关过，多半是 profile 配置被重写过、回到默认值了。"),
 					h(SelectRow, {
 						key: "sound.source",
 						label: "声音来源",

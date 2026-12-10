@@ -1,43 +1,36 @@
 version: 1
-summary: { total: 6, passed: 6, failed: 0 }
+summary: { total: 5, passed: 5, failed: 0 }
 checks:
   - id: C1
-    assert: "suppressWhenFullscreen 默认改为 false"
-    run: "node -e \"import('./lib/index.js').then(m=>console.log(m.DEFAULTS.suppressWhenFullscreen))\""
-    expect: "false"
-    measured: "false"
+    assert: "冷缓存不再静默改成机械音"
+    run: "node -e soundFor(冷缓存) 查 source/degraded"
+    expect: "source 保持 preset，且带 degraded"
+    measured: "source=preset, neuralFile=false, degraded=synth-not-ready"
     result: pass
-    source: 根因
+    source: 因素1
   - id: C2
-    assert: "三处默认同步（DEFAULTS / GROUP_DEFAULTS / patch）"
-    run: "grep -n 'suppressWhenFullscreen' lib/index.js client.js cordis.patch.yml"
-    expect: "全为 false"
-    measured: "lib:205 false、client:602 false、patch:24 false"
+    assert: "helper 无自然音时继续出声（降级链）"
+    run: "powershell -File lib/popup.ps1 -PayloadFile <preset无neuralFile> -SoundOnly"
+    expect: "有 sound 状态行 ok:true"
+    measured: "{\"mode\":\"tts\",\"ok\":true,\"voice\":\"Microsoft Huihui Desktop\"}"
     result: pass
-    source: 一致性
+    source: 因素1
   - id: C3
-    assert: "默认配置不向 helper 传全屏抑制开关"
-    run: "node -e helperSuppressFlags(normalizeConfig({}))"
-    expect: "[]"
-    measured: "[]（开启时 [\"-SuppressWhenFullscreen\"]）"
+    assert: "启动预热提高首句命中"
+    run: "node -e warmNeuralCache(cfg) 后查基础文案"
+    expect: "命中自然音"
+    measured: "preset neural ✓"
     result: pass
-    source: 端到端
+    source: 因素2
   - id: C4
-    assert: "默认路径真机正常弹卡"
-    run: "powershell -File lib/popup.ps1 -PayloadFile <payload> -StaySeconds 2"
-    expect: "type=shown"
-    measured: "type=shown（非全屏桌面）"
-    result: pass
-    source: 真机
-  - id: C5
     assert: "自检全绿"
     run: "node scripts/selftest.mjs 2>&1 | tail -1"
     expect: "ALL PASS"
-    measured: "ALL PASS (327 checks)"
+    measured: "ALL PASS (330 checks)"
     result: pass
-    source: 自检
-  - id: C6
-    assert: "探针与 ASCII"
+    source: 回归
+  - id: C5
+    assert: "探针 / ASCII"
     run: "4 个 probe-*.ps1 + popup 非 ASCII"
     expect: "全 PROBE OK；0"
     measured: "4/4 PROBE OK；ASCII 0"

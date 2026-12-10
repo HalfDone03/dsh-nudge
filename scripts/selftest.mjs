@@ -26,7 +26,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import vm from "node:vm";
 import { inflateSync } from "node:zlib";
 
-import { AlertCenter, DEFAULTS, PopupRunner, buildConfigSchema, createPlugin, footerOf, helperSuppressFlags, inMuteRange, isVolatileRef, liveConfig, normalizeConfig, speechTextOf } from "../lib/index.js";
+import { AlertCenter, DEFAULTS, PopupRunner, buildConfigSchema, createPlugin, footerOf, helperSuppressFlags, inMuteRange, isVolatileRef, liveConfig, normalizeConfig, speechTextOf, warmNeuralCache } from "../lib/index.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
@@ -2140,6 +2140,27 @@ check(
 		&& popupSource.includes("SpeechSynthesizer]::AllVoices"),
 	"list voices",
 );
+/* 2.3.8：语音不再静默降级——冷缓存也有声，且启动预热。 */
+check(
+	"冷缓存时保留 preset 源并标记降级，不静默改成机械音",
+	indexSource.includes('sound.degraded = "synth-not-ready"')
+		&& !indexSource.includes('else sound.source = "tts"'),
+	"no silent tts downgrade",
+);
+check(
+	"helper 在无自然音时继续用系统朗读，而不是沉默",
+	popupSource.includes("degraded = 'fallback-tts'")
+		&& popupSource.includes("$script:Sound.Source = 'tts'"),
+	"helper falls back to speech",
+);
+check(
+	"启动预热基础文案，提高重启后首句命中率",
+	typeof warmNeuralCache === "function"
+		&& indexSource.includes("warmNeuralCache(config);")
+		&& indexSource.includes("export function warmNeuralCache(config) {"),
+	"warm cache on startup",
+);
+
 /* 2.3.6：试听不受语音总开关限制。 */
 check(
 	"试听按钮不再被语音总开关禁用",
