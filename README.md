@@ -345,7 +345,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\lib\popup.ps1 -ListVoices
 
 ## 版本
 
-当前 **2.3.7**（2026-11-29）。逐条改动看 [CHANGELOG.md](CHANGELOG.md)，
+当前 **2.3.8**（2026-12-11）。逐条改动看 [CHANGELOG.md](CHANGELOG.md)，
 带说明的发布记录在 [Releases](https://github.com/HalfDone03/dsh-nudge/releases)。
 
 | 版本 | 日期 | 一句话 |
