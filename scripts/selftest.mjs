@@ -1175,7 +1175,7 @@ check("单卡：后来的标记为 replaced", bShown && bShownStatus?.slot === "
 const aClosed = await waitFor(() => slotStatusesA.some((status) => status.type === "closed"), 10000);
 const aClosedStatus = slotStatusesA.find((status) => status.type === "closed");
 check("单卡：上一张收到 replaced 后自己退场", aClosed && aClosedStatus?.reason === "replaced", JSON.stringify(aClosedStatus ?? null));
-check("单卡：顶替在 3 秒内完成", Date.now() - takeoverStart < 3000, `${Date.now() - takeoverStart}ms`);
+check("单卡：顶替在 9 秒内完成", Date.now() - takeoverStart < 9000, `${Date.now() - takeoverStart}ms`);
 const bClosed = await waitFor(() => slotStatusesB.some((status) => status.type === "closed"), 15000);
 check("单卡：新卡按自己的停留时间退场",
 	Boolean(bClosed) && slotStatusesB.find((status) => status.type === "closed")?.reason === "timeout",
@@ -2140,6 +2140,14 @@ check(
 		&& popupSource.includes("SpeechSynthesizer]::AllVoices"),
 	"list voices",
 );
+/* 2.3.9：优先自然音——合成等待时间放宽。 */
+check(
+	"合成等待时间放宽，优先拿到自然音而非机械音",
+	indexSource.includes("const NEURAL_SYNTH_WAIT_MS = 6000;")
+		&& indexSource.includes("await ensureNeuralAudioWithin(this.config, trialText, 12000);"),
+	"synthesis wait raised to 6000ms",
+);
+
 /* 2.3.8：语音不再静默降级——冷缓存也有声，且启动预热。 */
 check(
 	"冷缓存时保留 preset 源并标记降级，不静默改成机械音",
@@ -2218,10 +2226,10 @@ check(
 );
 check(
 	"合成有等待上限，不会把弹卡拖到超时",
-	indexSource.includes("const NEURAL_SYNTH_WAIT_MS = 2500;")
+	indexSource.includes("const NEURAL_SYNTH_WAIT_MS = 6000;")
 		&& indexSource.includes("async function ensureNeuralAudioWithin(config, text, ms = NEURAL_SYNTH_WAIT_MS) {")
 		&& indexSource.includes("await ensureNeuralAudioWithin(this.config, text);")
-		&& indexSource.includes("await ensureNeuralAudioWithin(this.config, trialText, 6000);")
+		&& indexSource.includes("await ensureNeuralAudioWithin(this.config, trialText, 12000);")
 		// 上限计时器不能 unref：它是「最多等多久」的保证
 		&& !/timer = setTimeout\(\(\) => resolve\(""\), Math\.max\(0, ms\)\);\s*\n\s*timer\.unref/u.test(indexSource),
 	"neural synthesis has a wait cap",
@@ -2259,7 +2267,7 @@ check(
 check(
 	"试听路径也合成自然音（与真提醒同一链路）",
 	indexSource.includes("async playSoundOnly(items) {")
-		&& indexSource.includes("await ensureNeuralAudioWithin(this.config, trialText, 6000);"),
+		&& indexSource.includes("await ensureNeuralAudioWithin(this.config, trialText, 12000);"),
 	"audition synthesizes too",
 );
 check(
