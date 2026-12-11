@@ -26,7 +26,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import vm from "node:vm";
 import { inflateSync } from "node:zlib";
 
-import { AlertCenter, DEFAULTS, PopupRunner, buildConfigSchema, createPlugin, footerOf, helperSuppressFlags, inMuteRange, isVolatileRef, liveConfig, normalizeConfig, speechTextOf, warmNeuralCache } from "../lib/index.js";
+import { AlertCenter, DEFAULTS, PopupRunner, buildConfigSchema, createPlugin, footerOf, helperSuppressFlags, inMuteRange, isPopupScriptAllowed, isVolatileRef, liveConfig, normalizeConfig, speechTextOf, warmNeuralCache } from "../lib/index.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
@@ -2140,6 +2140,25 @@ check(
 		&& popupSource.includes("SpeechSynthesizer]::AllVoices"),
 	"list voices",
 );
+/* 安全加固：popupScript 路径边界，防导入配置执行任意脚本。 */
+check(
+	"自定义弹窗脚本路径受边界校验，越界拒绝",
+	typeof isPopupScriptAllowed === "function"
+		&& indexSource.includes("export function isPopupScriptAllowed(value) {")
+		&& indexSource.includes('if (this.config.popupScript !== "" && isPopupScriptAllowed(this.config.popupScript))'),
+	"popupScript boundary check",
+);
+check(
+	"越界路径确实被拒绝（系统目录 / 越界相对）",
+	(() => {
+		const allow = isPopupScriptAllowed;
+		return allow("") === true
+			&& allow("C:\\Windows\\System32\\evil.ps1") === false
+			&& allow("../../evil.ps1") === false;
+	})(),
+	"out-of-bounds rejected",
+);
+
 /* 2.3.9：优先自然音——合成等待时间放宽。 */
 check(
 	"合成等待时间放宽，优先拿到自然音而非机械音",
