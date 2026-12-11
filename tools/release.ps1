@@ -81,7 +81,7 @@ try {
     Say "分支 main，工作树干净"
 
     $changelog = Read-Text $changelogPath
-    if ($changelog -notmatch '(?m)^## 未发布\s*$') { Fail 'CHANGELOG.md 顶部没有「## 未发布」，是不是已经发过了？' }
+    if ($changelog -notmatch '(?m)^## (未发布|#*[0-9][0-9.]*)') { Fail 'CHANGELOG.md 顶部既没有「## 未发布」也没有版本号，无法发布' }
 
     $tagName = "v$Version"
     $tagExists = git tag --list $tagName
@@ -117,7 +117,7 @@ try {
     Step "改版本号与 CHANGELOG 标题"
     $today = Get-Date -Format 'yyyy-MM-dd'
     $newPackage = $packageText -replace '("version"\s*:\s*")\d+\.\d+\.\d+(")', ('${1}' + $Version + '${2}')
-    $newChangelog = $changelog -replace '(?m)^## 未发布\s*$', "## $Version - $today"
+    $newChangelog = $changelog -replace '(?m)^## 未发布\s*$', "## $Version - $today"  # 顶部已是版本号时该替换无匹配，原样保留
     Say "package.json: $current -> $Version"
     Say "CHANGELOG.md: ## 未发布 -> ## $Version - $today"
     if (-not $DryRun) {
