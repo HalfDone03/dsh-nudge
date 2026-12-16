@@ -1,45 +1,40 @@
 version: 1
-summary: { total: 6, passed: 6, failed: 0 }
+summary: { total: 6, passed: 0, failed: 0, blocked: 6 }
+note: 2026-12-16 的修复通过了 323 项离线自测，并确认固定时钟的宿主静音场景。本会话前台切换被 Windows 拒绝，原生场景脚本未给出行为结果；此前的通过记录不作为本次复测结果。总开关关闭和已定义的三类开关过滤也不等同于静音时段的复测。
 checks:
   - id: C1
-    assert: "S1 全屏游戏 + 开抑制 → suppressed(fullscreen)"
-    run: "powershell -File tools/scenario-test.ps1"
-    expect: "suppressed(fullscreen)"
-    measured: "suppressed(fullscreen)"
-    result: pass
-    source: 场景S1
+    assert: "S1 全屏窗口 + 开抑制 → suppressed(fullscreen)"
+    run: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/scenario-test.ps1"
+    expect: 见 assert
+    result: blocked
+    reason: "需在有前台权限、已解锁的 Windows 交互桌面上运行；本次未将拒绝前台视为通过或失败的行为结果。"
   - id: C2
-    assert: "S2 全屏游戏 + 不开抑制(新默认) → shown"
-    run: "powershell -File tools/scenario-test.ps1"
-    expect: "shown"
-    measured: "shown(timeout)"
-    result: pass
-    source: 场景S2
+    assert: "S2 全屏窗口 + 默认 → shown"
+    run: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/scenario-test.ps1"
+    expect: 见 assert
+    result: blocked
+    reason: "需在有前台权限、已解锁的 Windows 交互桌面上运行；本次未将拒绝前台视为通过或失败的行为结果。"
   - id: C3
     assert: "S3 普通窗口 → shown"
-    run: "powershell -File tools/scenario-test.ps1"
-    expect: "shown"
-    measured: "shown(timeout)"
-    result: pass
-    source: 场景S3
+    run: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/scenario-test.ps1"
+    expect: 见 assert
+    result: blocked
+    reason: "需在有前台权限、已解锁的 Windows 交互桌面上运行；本次未将拒绝前台视为通过或失败的行为结果。"
   - id: C4
-    assert: "S4 最大化窗口 → shown（不被误判全屏）"
-    run: "powershell -File tools/scenario-test.ps1"
-    expect: "shown"
-    measured: "shown(timeout)"
-    result: pass
-    source: 场景S4
+    assert: "S4 最大化窗口 → shown"
+    run: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/scenario-test.ps1"
+    expect: 见 assert
+    result: blocked
+    reason: "需在有前台权限、已解锁的 Windows 交互桌面上运行；本次未将拒绝前台视为通过或失败的行为结果。"
   - id: C5
     assert: "S5 纯桌面 → shown"
-    run: "powershell -File tools/scenario-test.ps1"
-    expect: "shown"
-    measured: "shown(timeout)"
-    result: pass
-    source: 场景S5
+    run: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/scenario-test.ps1"
+    expect: 见 assert
+    result: blocked
+    reason: "需在有前台权限、已解锁的 Windows 交互桌面上运行；本次未将拒绝前台视为通过或失败的行为结果。"
   - id: C6
-    assert: "S6 DSH前台 + 开抑制 → suppressed(foreground)"
-    run: "powershell -File tools/scenario-test.ps1"
-    expect: "suppressed(foreground)"
-    measured: "suppressed(foreground)"
-    result: pass
-    source: 场景S6
+    assert: "S6 DSH 前台 + 开抑制 → suppressed(foreground)"
+    run: "powershell -NoProfile -ExecutionPolicy Bypass -File tools/scenario-test.ps1"
+    expect: 见 assert
+    result: blocked
+    reason: "需在有前台权限、已解锁的 Windows 交互桌面上运行；本次未将拒绝前台视为通过或失败的行为结果。"

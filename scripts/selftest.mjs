@@ -277,12 +277,20 @@ check("宿主就地更新引用后立刻生效", refLive.staySeconds === 42 && r
 
 const schemasteryDir = process.env.DSH_NUDGE_SCHEMASTERY;
 if (schemasteryDir) {
-	const z = (await import(pathToFileURL(join(schemasteryDir, "schemastery", "lib", "index.mjs")).href)).default;
+	const candidates = [
+		join(schemasteryDir, "schemastery", "lib", "index.mjs"),
+		join(schemasteryDir, "lib", "index.mjs"),
+		join(schemasteryDir, "lib", "index.cjs"),
+	];
+	const schemaModule = candidates.find((path) => existsSync(path));
+	if (!schemaModule) throw new Error(`DSH_NUDGE_SCHEMASTERY does not contain schemastery (${candidates.join(", ")})`);
+	const imported = await import(pathToFileURL(schemaModule).href);
+	const z = imported.default ?? imported;
 	const schema = buildConfigSchema(z);
 	const rebuilt = new z(schema.toJSON());
 	check("Config 是可重建的 schemastery schema", schema.type === "object" && rebuilt.type === "object", String(schema.type));
 	const volatileKeys = Object.entries(rebuilt.dict).filter(([, node]) => node.meta?.volatile).map(([key]) => key);
-	check("顶层 volatile 字段齐了（20 个，含预览、位置与外观四项）", volatileKeys.length === 20 && volatileKeys.includes("debugPreview") && volatileKeys.includes("rememberPosition") && volatileKeys.includes("anchor") && volatileKeys.includes("cardColor"), volatileKeys.length + "/" + volatileKeys.join(","));
+	check("顶层 volatile 字段齐了（22 个，含预览、位置与外观四项）", volatileKeys.length === 22 && volatileKeys.includes("debugPreview") && volatileKeys.includes("rememberPosition") && volatileKeys.includes("anchor") && volatileKeys.includes("cardColor"), volatileKeys.length + "/" + volatileKeys.join(","));
 	check("kinds 子字段各自 volatile", Object.values(rebuilt.dict.kinds.dict).every((node) => node.meta?.volatile === true));
 	check("typography 每类的颜色与字号各自 volatile",
 		Object.keys(rebuilt.dict.typography.dict).length === 8
@@ -667,12 +675,12 @@ await new Promise((resolve) => setTimeout(resolve, 1200));
 // 文件里的点跑到屏幕外时必须回落右下角，否则卡片会永远看不见。
 writeFileSync(placeFile, JSON.stringify({ left: 99999, top: 99999, width: 420, height: 180 }), "utf8");
 const strayStatuses = [];
-const strayRunner = new PopupRunner({ ...liveDefaults, staySeconds: 1, rememberPosition: true, placementFile: placeFile }, () => {}, { onStatus: (status) => strayStatuses.push(status) });
-strayRunner.show([{ kind: "completed", sessionId: "selftest-place-stray", title: "越界位置", detail: "回落到右下角", at: "21:23", count: 1 }]);
-const strayShown = await waitFor(() => strayStatuses.some((status) => status.type === "shown"), 12000);
-const strayStatus = strayStatuses.find((status) => status.type === "shown");
-check("越界位置回落到右下角", strayShown && strayStatus?.placement === "corner", JSON.stringify(strayStatus ?? null));
-strayRunner.dispose();
+	const strayRunner = new PopupRunner({ ...liveDefaults, staySeconds: 1, rememberPosition: true, placementFile: placeFile }, () => {}, { onStatus: (status) => strayStatuses.push(status) });
+	strayRunner.show([{ kind: "completed", sessionId: "selftest-place-stray", title: "越界位置", detail: "回落到右下角", at: "21:23", count: 1 }]);
+	const strayShown = await waitFor(() => strayStatuses.some((status) => status.type === "shown"), 12000);
+	const strayStatus = strayStatuses.find((status) => status.type === "shown");
+	check("越界位置回落到右下角", strayShown && strayStatus?.placement === "corner", JSON.stringify(strayStatus ?? null));
+	strayRunner.dispose();
 await new Promise((resolve) => setTimeout(resolve, 1200));
 rmSync(placeDir, { recursive: true, force: true });
 rmSync(freshPlaceDir, { recursive: true, force: true });
@@ -995,7 +1003,7 @@ check("全屏抑制开关由宿主按配置传给 helper",
 	helperSuppressFlags(normalizeConfig({})).length === 0
 		&& helperSuppressFlags(normalizeConfig({ suppressWhenFullscreen: true })).includes("-SuppressWhenFullscreen")
 		&& helperSuppressFlags(normalizeConfig({ showWhenFocused: false })).includes("-SuppressWhenForeground")
-		&& indexSource.includes("args.push(...helperSuppressFlags(this.config));"),
+		&& indexSource.includes("launchArgs.push(...helperSuppressFlags(this.config));"),
 	"spawn args",
 );
 check("桌面、任务栏与最大化窗口不算全屏",
@@ -1967,8 +1975,8 @@ check(
 check(
 	"payload 超长时改走 -PayloadFile，退出时删掉",
 	indexSource.includes("const PAYLOAD_ARG_LIMIT = 24000;")
-		&& indexSource.includes("const usePayloadFile = this.scriptPath().length + b64.length > PAYLOAD_ARG_LIMIT;")
-		&& indexSource.includes('args.push("-PayloadFile", payloadFile)')
+		&& indexSource.includes("const usePayloadFile = script.length + b64.length > PAYLOAD_ARG_LIMIT;")
+		&& indexSource.includes('launchArgs.push("-PayloadFile", payloadFile)')
 		&& indexSource.includes("if (payloadFile !== \"\") {")
 		&& indexSource.includes("rmSync(payloadFile, { force: true })"),
 	"argv length guard + temp file cleanup",
@@ -2145,7 +2153,9 @@ check(
 	"自定义弹窗脚本路径受边界校验，越界拒绝",
 	typeof isPopupScriptAllowed === "function"
 		&& indexSource.includes("export function isPopupScriptAllowed(value) {")
-		&& indexSource.includes('if (this.config.popupScript !== "" && isPopupScriptAllowed(this.config.popupScript))'),
+		&& indexSource.includes('if (!isPopupScriptAllowed(configuredScript)) {')
+		&& (indexSource.match(/configuredScript/g) ?? []).length === 4,
+	"popupScript is checked before the host falls back or constructs the launch arguments",
 	"popupScript boundary check",
 );
 check(
@@ -2614,6 +2624,72 @@ check(
 );
 
 const popupBrand = popupSource;
+// Exercise the host's path boundary through the real PowerShell launcher, not
+// only by looking for an if-statement. The out-of-tree path yields an existing
+// harmless script; no test drops an executable into user directories.
+const soundProbeDir = join(root, "tools", "acceptance");
+mkdirSync(soundProbeDir, { recursive: true });
+const soundProbeFile = join(soundProbeDir, "popup-sound-probe.ps1");
+writeFileSync(soundProbeFile, [
+	"param([string]$PayloadB64, [string]$PayloadFile, [switch]$SoundOnly, [switch]$Trace)",
+	"$ErrorActionPreference = 'Stop'",
+	"$payload = if ($PayloadFile) { Get-Content -Raw -Encoding UTF8 -LiteralPath $PayloadFile | ConvertFrom-Json } else { $PayloadB64 | ConvertFrom-Json }",
+	"if ($SoundOnly) { $reply = @{ type = 'sound'; mode = 'probe'; ok = $true; text = [string]$payload.sound.text } }",
+	"elseif ($payload.sound.enabled -eq $true -and $payload.sound.text -ne 'expected') { $reply = @{ type = 'error'; message = 'unexpected payload' } }",
+	"else { $reply = @{ type = 'shown'; count = [int]$payload.count; title = [string]$payload.headline; text = [string]$payload.label; owner = 'probe' } }",
+	"[Console]::OpenStandardOutput().Write([Text.Encoding]::UTF8.GetBytes(($reply | ConvertTo-Json -Compress) + [Environment]::NewLine))",
+].join("\n") + "\n", "utf8");
+const soundProbeCwd = join(tmpdir(), `dsh-nudge-spawn-probe-${process.pid}`);
+mkdirSync(soundProbeCwd, { recursive: true });
+const originallyCwd = process.cwd();
+process.chdir(soundProbeCwd);
+const badSoundPayload = { kind: "completed", label: "Probe", headline: "Rejected script", items: [], count: 1, sound: { enabled: true, source: "file", file: fileURLToPath(import.meta.url) } };
+const soundProbeCfg = normalizeConfig({ enabled: true, staySeconds: 1, mergeWindowMs: 0, sound: { enabled: true, source: "file", file: fileURLToPath(import.meta.url) }, popupScript: soundProbeFile });
+const badSoundArgs = join(dirname(root), "nudge-outside-test.ps1");
+const wrongScriptEvents = [];
+const wrongScriptRunner = new PopupRunner({ ...soundProbeCfg, popupScript: badSoundArgs }, (_level, message) => wrongScriptEvents.push(message));
+const wrongShow = wrongScriptRunner.show([{ ...badSoundPayload, sessionId: "outside" }]);
+const wrongSound = wrongShow === false ? await wrongScriptRunner.playSoundOnly([badSoundPayload]) : null;
+check("越界脚本不让 show 或试听启动，也不执行探针", wrongShow === false && wrongSound === false && wrongScriptRunner.child === null
+	&& wrongScriptRunner.shownItems.length === 0 && wrongScriptEvents.filter((line) => line.includes("outside the allowed directories")).length === 2,
+	JSON.stringify({ wrongShow, wrongSound, wrongScriptEvents }));
+wrongScriptRunner.dispose();
+
+const soundLog = [];
+const soundRunner = new PopupRunner(soundProbeCfg, (_level, message) => soundLog.push(message));
+soundRunner.child = { stdout: { on() {} }, stderr: { on() {} }, on() {}, unref() {} };
+const originalSoundPlay = soundRunner.playSoundOnly;
+soundRunner.playSoundOnly = async (...args) => {
+	const result = await originalSoundPlay.apply(soundRunner, args);
+	soundLog.push({ type: "sound-result", result });
+	return result;
+};
+const startSound = async (label, payload, expected, result) => {
+	soundLog.length = 0;
+	const dispatched = await soundRunner.playSoundOnly([payload]);
+	await waitFor(() => soundLog.some((entry) => entry.type === "sound-result"), 6000);
+	const recorded = soundLog.find((entry) => entry.type === "sound-result")?.result;
+	check(`试听${label}`, dispatched === expected && recorded === result,
+		JSON.stringify({ dispatched, recorded, soundLog }));
+};
+try {
+	await startSound("接受允许路径", badSoundPayload, true, true);
+	const cfg = soundRunner.config;
+	soundRunner.config = { ...cfg, popupScript: badSoundArgs };
+	await startSound("拒绝越界路径", badSoundPayload, false, false);
+	soundRunner.config = cfg;
+	await startSound("允许路径可再试听", badSoundPayload, true, true);
+} finally {
+	soundRunner.dispose();
+	process.chdir(originallyCwd);
+	rmSync(soundProbeCwd, { recursive: true, force: true });
+	rmSync(soundProbeDir, { recursive: true, force: true });
+}
+const scenarioText = readFileSync(join(root, "tools", "scenario-test.ps1"), "utf8");
+check("交互场景为每张卡隔离槽位，不将前台取得失败算作行为结果", scenarioText.includes("DSH_NUDGE_SLOT_SUFFIX") && scenarioText.includes("no behavior verdict is recorded"));
+check("静音场景在宿主侧运行，不需要切换任务栏或全屏窗口",
+	scenarioText.includes("kind = 'muted'") && scenarioText.includes("kinds = @('completed', 'needs_choice')"));
+
 check(
 	"弹卡颜色写错不会把 helper 带走",
 	// 颜色串不合法时 ColorConverter 会抛；$ErrorActionPreference='Stop' 下整个进程直接没了，
