@@ -2690,6 +2690,25 @@ check("交互场景为每张卡隔离槽位，不将前台取得失败算作行�
 check("静音场景在宿主侧运行，不需要切换任务栏或全屏窗口",
 	scenarioText.includes("kind = 'muted'") && scenarioText.includes("kinds = @('completed', 'needs_choice')"));
 
+const realFullscreen = normalizeConfig({ mergeWindowMs: 0, suppressWhenFullscreen: true, sound: { enabled: true, source: "preset", phrase: "detail" } });
+const fallbackBatches = [];
+const fallbackRunner = new PopupRunner(realFullscreen, () => {});
+fallbackRunner.spawnOnce = (payload) => { fallbackBatches.push(payload); return true; };
+fallbackRunner.show([{ kind: "completed", sessionId: "fs", title: "后台构建", project: "demo", at: "20:00", count: 1 }]);
+check("系统通知保留普通卡片的既定语音文本", fallbackBatches[0]?.sound?.source === "preset" && fallbackBatches[0]?.sound?.text === "任务完成：后台构建" && fallbackBatches[0]?.notification?.body.includes("后台构建"), JSON.stringify(fallbackBatches[0]?.notification));
+const externalFallback = new PopupRunner(normalizeConfig({ ...realFullscreen, popupScript: soundProbeFile }), () => {});
+const externalPayloads = [];
+externalFallback.spawnOnce = (payload) => { externalPayloads.push(payload); return true; };
+externalFallback.show([{ kind: "completed", sessionId: "fs-ext", title: "外部脚本", project: "demo" }]);
+const externalNative = externalPayloads[0];
+check("原生路径给自定义脚本完整语音文本，原生提示不打开卡片", externalNative?.sound?.source === "file" && externalNative?.sound?.text.startsWith("任务完成：外部脚本") && externalNative?.clickLabel === "" && externalNative?.notification !== undefined, JSON.stringify({ clickLabel: externalNative?.clickLabel, soundSource: externalNative?.sound?.source }));
+fallbackRunner.child = null;
+const nativeEvents = [];
+fallbackRunner.log = (level, message) => nativeEvents.push([level, message]);
+fallbackRunner.consume(JSON.stringify({ type: "notification", status: "shown", kind: "completed" }) + "\n" + JSON.stringify({ type: "notification", status: "disabled", reason: "Disabled", kind: "completed" }) + "\n");
+check("原生通知记录提交和拒绝的不同状态", nativeEvents.some((e) => e[0] === "info" && e[1].includes("not a confirmation")) && nativeEvents.some((e) => e[0] === "warn" && e[1].includes("Disabled")), JSON.stringify(nativeEvents));
+check("全屏时默认仍弹普通卡，不改变现有配置值", normalizeConfig({}).suppressWhenFullscreen === false && popupSource.includes("function Invoke-FullscreenFallback") && popupSource.includes("if ($NotificationOnly) {"), "host fallback contract");
+
 check(
 	"弹卡颜色写错不会把 helper 带走",
 	// 颜色串不合法时 ColorConverter 会抛；$ErrorActionPreference='Stop' 下整个进程直接没了，

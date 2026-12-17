@@ -2,10 +2,8 @@
 // and runs in a fresh process with a private card slot. Host-only mute checks
 // use a controlled ceiling clock; no foreground activation occurs in this file.
 import { DEFAULTS, PopupRunner } from "../lib/index.js";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
-const helper = resolve(dirname(fileURLToPath(import.meta.url)), "../lib/popup.ps1");
+const helper = new URL("../lib/popup.ps1", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/u, "$1");
 const probe = JSON.parse(process.env.NUDGE_PROBE_OPTIONS || "{}");
 const observation = { expected: probe.expected, actual: "unavailable", valid: false, note: "" };
 try {
@@ -31,13 +29,14 @@ try {
 			await new Promise((done) => {
 				if (runner.child.exitCode !== null) return done();
 				const timer = setTimeout(done, 15000);
+				runner.child.once("error", () => { clearTimeout(timer); done(); });
 				runner.child.once("exit", () => { clearTimeout(timer); done(); });
 			});
-			// A real card can report `shown` before the helper exits. The expected
-			// predicate in this scenario matrix is shown (not a timeout promise).
-			const status = states.find((item) => item.type === "shown" || item.type === "suppressed");
-			observation.actual = status?.type === "suppressed" ? `suppressed(${status.reason})` : status?.type === "shown" ? "shown" : states[0]?.message || "missing status";
-			observation.valid = sent === true && status?.type === (probe.kind === "default" ? "shown" : "suppressed") && (probe.kind === "default" || status.reason === probe.kind);
+			// A card can report `shown`, or a fullscreen reminder can submit a native
+			// notification before exiting. Neither assertion proves visual delivery.
+			const status = states.find((item) => item.type === "shown" || item.type === "suppressed" || item.type === "notification");
+			observation.actual = status?.type === "suppressed" ? `suppressed(${status.reason})` : status?.type === "shown" ? "shown" : status?.type === "notification" ? `notification(${status.status})` : states[0]?.message || "missing status";
+			observation.valid = sent === true && (status?.type === (probe.kind === "default" ? "shown" : "suppressed") && (probe.kind === "default" || status.reason === probe.kind) || (probe.kind === "fullscreen" && status?.type === "notification" && status.status === "shown"));
 		} finally { runner.dispose(); }
 	}
 } catch (error) { observation.note = String(error); }

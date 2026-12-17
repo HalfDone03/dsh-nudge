@@ -41,6 +41,8 @@ param(
     # Sound-only: play the payload's sound and exit, no window. Used by the settings
     # page's "listen" button, which must not leave a card behind.
     [switch]$SoundOnly,
+    # Fullscreen safe path: submit a native notification instead of a WPF window.
+    [switch]$NotificationOnly,
     # Print the installed voices as JSON and exit (diagnostics).
     [switch]$ListVoices,
     [string]$StopFile = '',
@@ -268,10 +270,10 @@ function Write-Status {
     param([hashtable]$Status)
     try {
         $json = $Status | ConvertTo-Json -Compress -Depth 4
-        $bytes = [System.Text.Encoding]::UTF8.GetBytes($json + [Environment]::NewLine)
-        $stream = [Console]::OpenStandardOutput()
-        $stream.Write($bytes, 0, $bytes.Length)
-        $stream.Flush()
+        # Write into the existing redirected stream synchronously so the next
+        # native shutdown or exit cannot drop the final status line.
+        [Console]::Out.WriteLine($json)
+        [Console]::Out.Flush()
     } catch { }
 }
 
@@ -1493,6 +1495,133 @@ function Save-CurrentPlacement {
 # off through a named event and takes the slot: the newest reminder always wins
 # instead of stacking. If named objects are unavailable this degrades to the old
 # behaviour (one card per helper) rather than refusing to show anything.
+# Native fullscreen fallback: Windows has its own notification UI and audio
+# consent. Nothing in this path creates a Desktop Window Manager-owned window.
+function Get-StatusOwnerWindow {
+    $owner = Resolve-OwnerWindow
+    if ($owner -ne [IntPtr]::Zero) { return $owner }
+    try {
+        $running = Get-Process -Name $script:DsExeName -ErrorAction SilentlyContinue |
+            Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
+        if ($null -ne $running) { return [IntPtr]$running.MainWindowHandle }
+    } catch { }
+    return [IntPtr]::Zero
+}
+
+function Get-NotificationMarkup {
+    param($Payload)
+    try {
+        $doc = [Windows.Data.Xml.Dom.XmlDocument]::new()
+        $toast = $doc.CreateElement('toast')
+        [void]$doc.AppendChild($toast)
+        $toast.SetAttribute('scenario', 'reminder')
+        $toast.SetAttribute('duration', 'short')
+        $toast.SetAttribute('displayTimestamp', [DateTimeOffset]::Now.ToString('o'))
+        $visual = $doc.CreateElement('visual')
+        $binding = $doc.CreateElement('binding')
+        $binding.SetAttribute('template', 'ToastGeneric')
+        $ruleTitle = [string]$Payload.title
+        $ruleBody = [string]$Payload.body
+        if ($null -ne $Payload.notification) {
+            $ruleTitle = [string]$Payload.notification.title
+            $ruleBody = [string]$Payload.notification.body
+        }
+        if ([string]::IsNullOrWhiteSpace($ruleTitle)) { $ruleTitle = 'DeepSeek Harness' }
+        $line = $doc.CreateElement('text'); [void]$line.AppendChild($doc.CreateTextNode($ruleTitle)); [void]$binding.AppendChild($line)
+        if (-not [string]::IsNullOrWhiteSpace($ruleBody)) {
+            $line = $doc.CreateElement('text'); [void]$line.AppendChild($doc.CreateTextNode($ruleBody)); [void]$binding.AppendChild($line)
+        }
+        [void]$visual.AppendChild($binding); [void]$toast.AppendChild($visual)
+        # Silent native toast: audio uses the configured background helper after
+        # a successful submission, with the same full speech text as non-fullscreen.
+        $played = $doc.CreateElement('audio')
+        $played.SetAttribute('silent', 'true')
+        [void]$toast.AppendChild($played)
+        $script:NotificationXml = $doc.GetXml()
+        return $doc
+    } catch { return $null }
+}
+
+function Submit-FullscreenNotification {
+    param([string]$Kind = 'completed')
+    try {
+        Add-Type -AssemblyName System.Runtime.WindowsRuntime -ErrorAction Stop
+        [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+        [void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom, ContentType = WindowsRuntime]
+        [void][Windows.UI.Notifications.ToastNotification, Windows.UI.Notifications, ContentType = WindowsRuntime]
+        $appId = 'Microsoft.WindowsStore_8wekyb3d8bbwe!App'
+        $toastNotifier = [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($appId)
+        $toastSetting = [string]$toastNotifier.Setting
+        if ($toastSetting -ne 'Enabled') {
+            Write-Status @{ type = 'notification'; status = 'disabled'; reason = $toastSetting; kind = $Kind }
+            return $false
+        }
+        $toastXml = [Windows.Data.Xml.Dom.XmlDocument]::new()
+        [void]$toastXml.LoadXml([string]$script:NotificationXml)
+        $script:ToastMessage = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
+        $script:ToastMessage.ExpirationTime = [DateTimeOffset]::UtcNow.AddSeconds(10)
+        # Windows owns this UI surface. No WPF Window, injected input or foreground
+        # activation is involved. The audio starts only after Show returns success.
+        [void]$toastNotifier.Show($script:ToastMessage)
+        Write-Status @{ type = 'notification'; status = 'shown'; channel = 'windows-toast'; kind = $Kind; appId = $appId; winrt = $toastSetting }
+        return $true
+    } catch {
+        $reason = $_.Exception.Message
+        if ([string]::IsNullOrWhiteSpace($reason)) { $reason = 'winrt-unavailable' }
+        Write-Status @{ type = 'notification'; status = 'unavailable'; reason = $reason; kind = $Kind }
+        return $false
+    }
+}
+
+function Invoke-FullscreenFallback {
+    param($Payload)
+    $shellState = Get-NotificationState
+    if (-not (($script:QuietNotificationStates -contains $shellState) -or (Test-ForegroundFullscreen))) { return $false }
+    if (Test-ForegroundIsDs) { return $false }
+    Write-Status @{ type = 'suppressed'; reason = 'fullscreen'; state = $shellState; theme = $script:ThemeName }
+    try {
+        if ($null -eq (Get-NotificationMarkup $Payload)) { exit 2 }
+        if (-not (Submit-FullscreenNotification -Kind ([string]$Payload.kind))) { exit 2 }
+    } catch { exit 2 }
+    if ($Payload.sound.enabled -eq $true) {
+        # System toast is silent; this uses the existing headless, non-focus voice
+        # process once after submission. It never claims a second desktop slot.
+        try { Start-FullscreenSound -Payload $Payload } catch { Write-Status @{ type = 'sound'; mode = 'fallback'; ok = $false; reason = $_.Exception.Message } }
+    }
+    exit 0
+}
+
+function Start-FullscreenSound {
+    param($Payload)
+    try {
+        $script:Sound = Resolve-Sound $Payload.sound
+        # file, preset and system speech are all handled by the existing sound-only
+        # entry, including the natural-voice cache and fallback chain.
+        if (-not [string]::IsNullOrWhiteSpace([string]$script:Sound.NeuralFile) -and (Test-Path -LiteralPath ([string]$script:Sound.NeuralFile))) {
+            $script:Sound.File = $script:Sound.NeuralFile
+            $script:Sound.Source = 'file'
+        }
+        $audioPayload = @{
+            sound = @{ enabled = $true; source = $script:Sound.Source; file = if ($script:Sound.Source -eq 'file') { $script:Sound.File } else { '' }; text = $script:Sound.Text; voice = $script:Sound.Voice; rate = $script:Sound.Rate; volume = $script:Sound.Volume; neuralFile = $script:Sound.NeuralFile; presetDir = $script:Sound.PresetDir; presetVoice = $script:Sound.PresetVoice; kind = $script:Sound.Kind }
+        }
+        $json = $audioPayload | ConvertTo-Json -Depth 5 -Compress
+        $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($json))
+        $soundHelper = $PSCommandPath
+        $argLine = '-NoLogo -NoProfile -NonInteractive -STA -ExecutionPolicy Bypass -File "' + $soundHelper + '" -PayloadB64 ' + $b64 + ' -SoundOnly'
+        $pInfo = New-Object System.Diagnostics.ProcessStartInfo
+        $pInfo.FileName = (Join-Path $PSHOME 'powershell.exe')
+        $pInfo.Arguments = $argLine
+        $pInfo.UseShellExecute = $false
+        $pInfo.CreateNoWindow = $true
+        $pInfo.WorkingDirectory = [IO.Path]::GetTempPath()
+        $soundProcess = [System.Diagnostics.Process]::Start($pInfo)
+        if ($null -eq $soundProcess) { throw 'audio helper did not start' }
+        Write-Status @{ type = 'sound'; mode = $script:Sound.Source; ok = $true; pid = $soundProcess.Id }
+    } catch {
+        Write-Status @{ type = 'sound'; mode = 'fallback'; ok = $false; reason = $_.Exception.Message }
+    }
+}
+
 function Initialize-CardSlot {
     $slot = @{ owned = $false; took = $false }
     # A preview card is not a reminder: it must not take the slot away from a real
@@ -1741,15 +1870,19 @@ if ($null -ne $payload) {
         exit 0
     }
 
-    # Do not interrupt a game, a movie or a slide show: the card would sit on top of
-    # it, and showing any topmost window over an exclusive-fullscreen app can make it
-    # minimize or flicker. The batch is dropped (not queued) and reported as such.
-    if ($SuppressWhenFullscreen) {
-        $notificationState = Get-NotificationState
-        if (($script:QuietNotificationStates -contains $notificationState) -or (Test-ForegroundFullscreen)) {
-            Write-Status @{ type = 'suppressed'; reason = 'fullscreen'; state = $notificationState; theme = $script:ThemeName }
-            exit 0
+    if ($NotificationOnly) {
+        if ($SuppressWhenFullscreen) {
+            if (Invoke-FullscreenFallback $payload) { exit 1 }
+            Write-Status @{ type = 'notification'; status = 'unavailable'; reason = 'not-fullscreen' }
+            exit 2
         }
+        # Native transport requested without the fullscreen guard: still reject
+        # instead of silently opening a normal desktop card.
+        Write-Status @{ type = 'notification'; status = 'unavailable'; reason = 'fullscreen-check-disabled' }
+        exit 2
+    }
+    if ($SuppressWhenFullscreen) {
+        if (Invoke-FullscreenFallback $payload) { exit 1 }
     }
 
     # Elect the single card for this user session before building anything: if a

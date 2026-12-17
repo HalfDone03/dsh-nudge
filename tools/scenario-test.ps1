@@ -87,6 +87,8 @@ function Get-TestWindow {
 }
 
 try {
+    $originalForeground = [ScenarioNative]::GetForegroundWindow()
+    Write-Host ('input hash before probe: ' + (Get-FileHash -LiteralPath $helperPath -Algorithm SHA256).Hash)
     Add-Check 'Current foreground recorded' 'valid window' ('process=' + $originalProcess) ($originalForeground -ne [IntPtr]::Zero -and $originalProcess -gt 0)
     $normalWindow = Get-TestWindow 'normal'
     $maxWindow = Get-TestWindow 'max'

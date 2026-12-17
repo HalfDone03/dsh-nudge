@@ -1701,7 +1701,7 @@ const ROLE_LOOK = {
 					h(SwitchRow, {
 						key: "sound.enabled",
 						label: "卡片弹出时出声",
-						hint: "只在卡片真的弹出来时响：静音时段、全屏、被开关拦下的那些都不会出声。默认念「类别 + 任务名 + 状态原因」。",
+						hint: "提醒送达或原生通知提交成功后才出提示音；全屏改为系统通知加后台播报，静音时段和关闭的提醒类别不出声。默认念「类别 + 任务名 + 状态原因」。",
 						checked: bool("sound.enabled"),
 						disabled,
 						onChange: (next) => write("sound.enabled", next),
@@ -1892,7 +1892,7 @@ const ROLE_LOOK = {
 					h(SwitchRow, {
 						key: "suppressWhenFullscreen",
 						label: "全屏时不打扰",
-						hint: "看视频、打游戏、演示时整批吞掉，不弹卡。",
+						hint: "看视频、打游戏、演示时不在画面上弹卡；Windows 通知能力可用且未关闭时，改用不抢前台的原生通知并播报。关闭 Windows 通知仍会跳过提醒。",
 						checked: bool("suppressWhenFullscreen"),
 						disabled,
 						onChange: (next) => write("suppressWhenFullscreen", next),
