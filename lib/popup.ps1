@@ -1876,8 +1876,14 @@ if ($null -ne $payload) {
             Write-Status @{ type = 'notification'; status = 'unavailable'; reason = 'not-fullscreen' }
             exit 2
         }
-        # Native transport requested without the fullscreen guard: still reject
-        # instead of silently opening a normal desktop card.
+        if ($payload.nativeNotice -eq $true -and -not $Preview -and -not (Test-ForegroundIsDs)) {
+            try {
+                if ($null -eq (Get-NotificationMarkup $payload)) { exit 2 }
+                if (-not (Submit-FullscreenNotification -Kind ([string]$payload.kind))) { exit 2 }
+            } catch { exit 2 }
+            if ($payload.sound.enabled -eq $true) { Start-FullscreenSound -Payload $payload }
+            exit 0
+        }
         Write-Status @{ type = 'notification'; status = 'unavailable'; reason = 'fullscreen-check-disabled' }
         exit 2
     }

@@ -290,7 +290,7 @@ if (schemasteryDir) {
 	const rebuilt = new z(schema.toJSON());
 	check("Config 是可重建的 schemastery schema", schema.type === "object" && rebuilt.type === "object", String(schema.type));
 	const volatileKeys = Object.entries(rebuilt.dict).filter(([, node]) => node.meta?.volatile).map(([key]) => key);
-	check("顶层 volatile 字段齐了（22 个，含预览、位置与外观四项）", volatileKeys.length === 22 && volatileKeys.includes("debugPreview") && volatileKeys.includes("rememberPosition") && volatileKeys.includes("anchor") && volatileKeys.includes("cardColor"), volatileKeys.length + "/" + volatileKeys.join(","));
+	check("顶层 volatile 字段齐了（23 个，含后台原生通知及外观四项）", volatileKeys.length === 23 && volatileKeys.includes("nativeNoticeWhenBackground") && volatileKeys.includes("debugPreview") && volatileKeys.includes("rememberPosition") && volatileKeys.includes("anchor") && volatileKeys.includes("cardColor"), volatileKeys.length + "/" + volatileKeys.join(","));
 	check("kinds 子字段各自 volatile", Object.values(rebuilt.dict.kinds.dict).every((node) => node.meta?.volatile === true));
 	check("typography 每类的颜色与字号各自 volatile",
 		Object.keys(rebuilt.dict.typography.dict).length === 8
