@@ -1764,10 +1764,10 @@ check(
 );
 check(
 	"尺寸仍然可调，内容按宽度自适应",
-	// 缩放：拖窗口边 -> 系统原生缩放循环；自适应：以首量宽度为基准按比例缩放字号，
-	// 并按新宽度重新折行（Update-CardScale + MaxHeight）。
-	popupSource.includes("SendMessage($handle, 0x00A1")
-		&& popupSource.includes("function Update-CardScale")
+	// 缩放：拖窗口边改为托管实时缩放（不触发系统 WM_NCLBUTTONDOWN 橡皮筋框，
+	// 否则系统框含 ShadowPad 阴影留白，与可见卡片不重合）；自适应：以首量宽度
+	// 为基准按比例缩放字号，并按新宽度重新折行（Update-CardScale + MaxHeight）。
+	popupSource.includes("if ($newW -ne $window.Width) { $window.Width = $newW }") && popupSource.includes("function Update-CardScale")
 		&& popupSource.includes("Set-CardTextScale -Root $Card -Factor")
 		&& popupSource.includes("$headlineBlock.TextWrapping = 'Wrap'")
 		&& popupSource.includes("$detail.TextWrapping = 'Wrap'"),
@@ -2868,8 +2868,7 @@ check("inMuteRange 对空/非数组输入安全返回 false",
 check("预览原地刷新后的缩放使用当前卡片对象，而不是初次构建的旧对象",
 	popupBrand.includes("Update-CardScale -Window $window -Card $script:card"));
 check("拖动结束后立刻复位按压/拖动标记，防止残留状态导致下次轻移误拖",
-	popupBrand.replace(/\r/g, "").includes("$script:placementDirty = $true\n                        Save-CurrentPlacement\n                        $script:pressActive = $false")
-		&& popupBrand.includes("[System.Windows.Input.Mouse]::LeftButton -ne 'Pressed'"));
+	popupBrand.includes("$script:finishGesture = {") && popupBrand.includes("[System.Windows.Input.Mouse]::LeftButton -ne 'Pressed'"));
 check("鼠标悬停在卡片上时不自动超时，移开后重新给足阅读时间",
 	popupBrand.includes("$script:cardHovered = $true")
 		&& popupBrand.includes("if (-not $script:clickThrough -and $script:cardHovered) {")

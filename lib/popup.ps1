@@ -2268,9 +2268,15 @@ $script:configAnchor = 'bottom-right'
     [void]$card.Add_MouseEnter($script:cardHover)
     [void]$card.Add_MouseLeave($script:cardLeave)
 
-    # A transparent window has no non-client area, so the resize gesture has to be
-    # handed to the system ourselves: press on an edge -> ReleaseCapture + a
-    # WM_NCLBUTTONDOWN with the matching HT code starts the native sizing loop.
+    # A transparent window has no non-client area, so resize and move are done in
+    # managed code: press on an edge -> live width/height and position while the
+    # mouse is captured; press in the body -> live position. The native sizing loop
+    # (WM_NCLBUTTONDOWN) is deliberately NOT used: when the user has turned off
+    # "Show window contents while dragging", Windows draws a rubber-band frame around
+    # the whole window rect (card + ShadowPad 14px on every side) while the card stays
+    # put until release. That 14px ghost frame is the "reserved box does not match the
+    # card" complaint. Updating WPF directly keeps the visible card glued to the
+    # pointer in every Windows setting.
     $script:edgeHit = {
             param($point)
             # The card is inset by ShadowPad, so a band measured from the window
@@ -2302,12 +2308,130 @@ $script:configAnchor = 'bottom-right'
     $script:resizing = $false
     $script:pressX = 0.0
     $script:pressY = 0.0
+    $script:pressCursorPx = $null
+    # Gesture geometry, all in physical pixels: window rect when the press landed,
+    # cursor position then, and which edges were grabbed.
+    $script:gestureRect = $null
+    $script:gestureCursor = $null
+    $script:gestureEdge = 0
+    $script:lastCursorPx = $null
 
+    # Current cursor position in physical pixels. GetCursorPos works even while
+    # the mouse is captured by the window (the WPF event position can drift).
+    $script:readCursorPx = {
+            # GetCursorPos reports physical pixels while this process is per-monitor DPI
+            # aware; WPF keeps Left/Top/Width/Height in device-independent units. Return
+            # logical units so both sides of the gesture arithmetic agree.
+            $pt = New-Object 'Native.Win+POINT'
+            if (-not [Native.Win]::GetCursorPos([ref]$pt)) { return $null }
+            $k = [double]$script:scale
+            if ($k -le 0) { $k = 1.0 }
+            return @(([double]$pt.X / $k), ([double]$pt.Y / $k))
+        }
+
+    # Which edges of $script:gestureEdge are being dragged.
+    $script:gestureHas = {
+            param([string]$Which, [int]$Code)
+            switch ($Which) {
+                'right'  { return ($Code -eq 11 -or $Code -eq 14 -or $Code -eq 17) }
+                'left'   { return ($Code -eq 10 -or $Code -eq 13 -or $Code -eq 16) }
+                'bottom' { return ($Code -eq 15 -or $Code -eq 16 -or $Code -eq 17) }
+                'top'    { return ($Code -eq 12 -or $Code -eq 13 -or $Code -eq 14) }
+            }
+            return $false
+        }
+
+    # Applies the current cursor position to the window. Called on every mouse move
+    # once a gesture is active: moves the whole window for a body drag, or resizes
+    # the grabbed edge(s) in real time for a border drag. Everything is clamped so
+    # the card never leaves the screen or drops below its minimum size.
+    $script:applyGesture = {
+            try {
+                if ($null -eq $script:gestureRect -or $null -eq $script:gestureCursor) { return }
+                $cur = & $script:readCursorPx
+                if ($null -eq $cur) { return }
+                $dx = [double]$cur[0] - [double]$script:gestureCursor[0]
+                $dy = [double]$cur[1] - [double]$script:gestureCursor[1]
+                $r = $script:gestureRect
+                $wDip = [double]$r[2] - [double]$r[0]
+                $hDip = [double]$r[3] - [double]$r[1]
+                $newLeft = [double]$r[0]
+                $newTop = [double]$r[1]
+                $newW = $wDip
+                $newH = $hDip
+                # Everything below is in device-independent units (DIP), the same
+                # space as WPF Left/Top/Width/Height and event positions.
+                $minW = [Math]::Max(260.0, 120.0)
+                $minH = [Math]::Max(118.0, 80.0)
+                $maxW = [Math]::Max(1200.0, $minW)
+                $maxH = 1400.0
+                $edge = [int]$script:gestureEdge
+                if ($edge -eq 0) {
+                    # body drag: move the whole window
+                    $newLeft = [double]$r[0] + $dx
+                    $newTop = [double]$r[1] + $dy
+                } else {
+                    $hasRight = & $script:gestureHas 'right' $edge
+                    $hasLeft = & $script:gestureHas 'left' $edge
+                    $hasBottom = & $script:gestureHas 'bottom' $edge
+                    $hasTop = & $script:gestureHas 'top' $edge
+                    if ($hasRight) {
+                        $newW = [Math]::Max($minW, [Math]::Min($maxW, $wDip + $dx))
+                    } elseif ($hasLeft) {
+                        $newW = [Math]::Max($minW, [Math]::Min($maxW, $wDip - $dx))
+                        $newLeft = [double]$r[2] - $newW
+                    }
+                    if ($hasBottom) {
+                        $newH = [Math]::Max($minH, [Math]::Min($maxH, $hDip + $dy))
+                    } elseif ($hasTop) {
+                        $newH = [Math]::Max($minH, [Math]::Min($maxH, $hDip - $dy))
+                        $newTop = [double]$r[3] - $newH
+                    }
+                }
+                # Keep the window inside the work area of the monitor it is on.
+                # targetArea is stored in physical pixels; divide by the DPI scale
+                # so the bounds compare against DIP values.
+                $area = $script:targetArea
+                $k = [double]$script:scale
+                if ($k -le 0) { $k = 1.0 }
+                $areaL = [double]$area[0] / $k
+                $areaT = [double]$area[1] / $k
+                $areaR = [double]$area[2] / $k
+                $areaB = [double]$area[3] / $k
+                if ($newLeft -lt $areaL) { $newLeft = $areaL }
+                if ($newTop -lt $areaT) { $newTop = $areaT }
+                if ($newLeft + $newW -gt $areaR) { $newLeft = $areaR - $newW }
+                if ($newTop + $newH -gt $areaB) { $newTop = $areaB - $newH }
+                # Set through WPF so the card re-lays out on the very same frame:
+                # setting Width/Height fires SizeChanged synchronously, which runs
+                # Update-CardScale (text reflow, MinHeight, bottom pin) while the
+                # pointer is still down. No native sizing loop, so Windows never
+                # draws its own rubber-band frame around the window rect.
+                if ($edge -eq 0) {
+                    $window.Left = $newLeft
+                    $window.Top = $newTop
+                } else {
+                    if ($newW -ne $window.Width) { $window.Width = $newW }
+                    if ($newH -ne $window.Height) { $window.Height = $newH }
+                    if ($newLeft -ne $window.Left) { $window.Left = $newLeft }
+                    if ($newTop -ne $window.Top) { $window.Top = $newTop }
+                }
+            } catch { }
+        }
     $window.Add_PreviewMouseMove({
             param($sender, $eventArgs)
             if ($script:clickThrough) { return }
             try {
                 $point = $eventArgs.GetPosition($window)
+                # Gesture in progress: drag or resize follows the pointer live.
+                if ($script:resizing) {
+                    & $script:applyGesture
+                    return
+                }
+                if ($script:dragging) {
+                    & $script:applyGesture
+                    return
+                }
                 $code = & $script:edgeHit $point
                 $cursor = [System.Windows.Input.Cursors]::Arrow
                 if ($code -eq 13 -or $code -eq 17) { $cursor = [System.Windows.Input.Cursors]::SizeNWSE }
@@ -2316,19 +2440,19 @@ $script:configAnchor = 'bottom-right'
                 elseif ($code -eq 12 -or $code -eq 15) { $cursor = [System.Windows.Input.Cursors]::SizeNS }
                 if ($script:card.Cursor -ne $cursor) { $script:card.Cursor = $cursor }
                 # Only a press that actually travels becomes a drag. A plain click
-                # never enters the native move loop, so it never captures the mouse.
+                # stays a click.
                 if ($script:pressActive -and [System.Windows.Input.Mouse]::LeftButton -ne 'Pressed') { $script:pressActive = $false; $script:dragging = $false }
                 if ($script:pressActive -and -not $script:dragging) {
                     if (([Math]::Abs($point.X - $script:pressX) + [Math]::Abs($point.Y - $script:pressY)) -gt 4) {
                         $script:dragging = $true
-                        try { $window.DragMove() } catch { }
-                        $script:placementDirty = $true
-                        Save-CurrentPlacement
-                        $script:pressActive = $false
-                        $script:dragging = $false
-                        try {
-                            if ($script:autoClose) { $timer.Stop(); $timer.Start(); Reset-DwellClock }
-                        } catch { }
+                        $script:gestureEdge = 0
+                        $script:gestureRect = $null
+                        if ($null -ne $script:pressCursorPx) { $script:gestureCursor = $script:pressCursorPx } else { $script:gestureCursor = & $script:readCursorPx }
+                        $script:gestureRect = @([double]$window.Left, [double]$window.Top, ([double]$window.Left + [double]$window.ActualWidth), ([double]$window.Top + [double]$window.ActualHeight))
+                        try { [void]$window.CaptureMouse() } catch { }
+                        # Snap to the press point so the 4px threshold travel is not lost.
+                        & $script:applyGesture
+                        # The move is applied on the next mouse move; no native loop.
                     }
                 }
             } catch { }
@@ -2356,44 +2480,57 @@ $script:configAnchor = 'bottom-right'
                     $script:dragging = $false
                     $script:pressX = $point.X
                     $script:pressY = $point.Y
+                    $script:pressCursorPx = & $script:readCursorPx
                     # The dwell timer keeps running on purpose: stopping it here
                     # pinned the card forever whenever the button came up outside
                     # the window, because the mouse-up never reached us again.
                     return
                 }
+                # Edge press: start a live resize gesture (managed, not native).
                 $eventArgs.Handled = $true
+                $script:gestureEdge = $code
+                $script:gestureCursor = & $script:readCursorPx
+                $script:gestureRect = @([double]$window.Left, [double]$window.Top, ([double]$window.Left + [double]$window.ActualWidth), ([double]$window.Top + [double]$window.ActualHeight))
                 $script:resizing = $true
-                $handle = (New-Object System.Windows.Interop.WindowInteropHelper $window).Handle
-                [void][Native.Win]::ReleaseCapture()
-                [void][Native.Win]::SendMessage($handle, 0x00A1, [IntPtr]$code, [IntPtr]::Zero)
-                $script:resizing = $false
-                $script:placementDirty = $true
-                Save-CurrentPlacement -Sized -Base $script:configWidth
-                $script:pressActive = $false
-                try {
-                    if ($script:autoClose) { $timer.Stop(); $timer.Start(); Reset-DwellClock }
-                } catch { }
+                try { [void]$window.CaptureMouse() } catch { }
             } catch { }
         })
 
-    # Right click just gets rid of the card: no focus change, no clipboard write.
-    # A preview card is excluded: it must outlive clicks, and the host owns its end.
-    $window.Add_MouseRightButtonUp({
-            if ($Preview) { return }
-            # A click-through card never receives this event; the guard keeps the intent
-            # explicit for anyone reading the handlers in order.
-            if ($script:clickThrough) { return }
-            $script:closeReason = 'dismissed'
-            try { $window.Close() } catch { }
-        })
+    # Ends an in-flight gesture: commits the new geometry as a placement and
+    # resumes the dwell timer. Called on mouse up and on lost capture.
+    $script:finishGesture = {
+            param([switch]$Cancel)
+            $wasResize = $script:resizing
+            $wasMove = $script:dragging
+            if (-not $wasResize -and -not $wasMove) { return }
+            $script:resizing = $false
+            $script:dragging = $false
+            $script:pressActive = $false
+            try { [void]$window.ReleaseMouseCapture() } catch { }
+            if (-not $Cancel) {
+                $script:placementDirty = $true
+                if ($wasResize) {
+                    try { Save-CurrentPlacement -Sized -Base $script:configWidth } catch { }
+                } else {
+                    try { Save-CurrentPlacement } catch { }
+                }
+            }
+            $script:gestureRect = $null
+            $script:gestureCursor = $null
+            $script:gestureEdge = 0
+            try {
+                if ($script:autoClose) { $timer.Stop(); $timer.Start(); Reset-DwellClock }
+            } catch { }
+        }
 
-    # A press that never travels is a click and keeps the original behaviour
-    # (focus the harness, copy the batch, close). With clickToFocus off the same click
-    # only dismisses the card: no focus change, no clipboard write. Preview keeps the
-    # card up: the point is to leave it on screen while the setting stays on.
     $window.Add_MouseLeftButtonUp({
             try {
-                if ($Preview) { $script:pressActive = $false; return }
+                if ($Preview) {
+                    # Preview cards still end a gesture, but stay on screen.
+                    if ($script:resizing -or $script:dragging) { & $script:finishGesture }
+                    $script:pressActive = $false
+                    return
+                }
                 if ($script:clickThrough) { return }
                 if ($script:overClose) {
                     $script:pressActive = $false
@@ -2403,8 +2540,7 @@ $script:configAnchor = 'bottom-right'
                     try { $window.Close() } catch { }
                     return
                 }
-                if ($script:resizing) { $script:resizing = $false; return }
-                if ($script:dragging) { $script:dragging = $false; $script:pressActive = $false; return }
+                if ($script:resizing -or $script:dragging) { & $script:finishGesture; return }
                 if (-not $script:pressActive) { return }
                 $script:pressActive = $false
                 $script:closeReason = 'clicked'
@@ -2425,6 +2561,24 @@ $script:configAnchor = 'bottom-right'
                     $script:closeReason = 'clicked-nojump'
                 }
                 try { $window.Close() } catch { }
+            } catch { }
+        })
+
+    # Right click just gets rid of the card: no focus change, no clipboard write.
+    # A preview card is excluded: it must outlive clicks, and the host owns its end.
+    $window.Add_MouseRightButtonUp({
+            if ($Preview) { return }
+            # A click-through card never receives this event; the guard keeps the intent
+            # explicit for anyone reading the handlers in order.
+            if ($script:clickThrough) { return }
+            $script:closeReason = 'dismissed'
+            try { $window.Close() } catch { }
+        })
+    # Capture can be lost without a mouse-up (Alt+Tab, focus steal, etc.). Treat it
+    # as the end of the gesture so the card does not stay "resizing" forever.
+    $window.Add_LostMouseCapture({
+            try {
+                if ($script:resizing -or $script:dragging) { & $script:finishGesture -Cancel }
             } catch { }
         })
 
