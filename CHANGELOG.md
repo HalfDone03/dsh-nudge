@@ -2,6 +2,16 @@
 
 只记录**改了什么**：新增、优化、修复。日期为提交到 `main` 的时间。
 
+## 未发布
+**修复与优化：后台原生通知断链、兄弟插件 nudge 服务、设置页开关**
+
+- 修复「其他应用在前台时用 Windows 原生通知」在真卡上不生效的断链：真卡且配置 `nativeNoticeWhenBackground: true`、使用内置弹窗脚本时，现在正确追加 `-NotificationOnly`，由后台原生通知路径处理；预览卡仍走普通 WPF 卡。
+- 加固原生通知分支：`-NotificationOnly` 提交原生通知成功时退出码 0、失败退出码 2；DSH 在前台且 `showWhenFocused` 时不走原生通知，照常弹卡片。
+- 补上 cordis 服务：`apply()` 中注册 `nudge` 服务，兄弟插件（如 `dsh-guard`）可通过 `ctx.get("nudge").push(kind, detail)` 复用提醒卡片与合并/静音规则。
+- 设置页「什么时候弹」组补齐「其他应用在前台时用 Windows 原生通知」开关，状态摘要与 `nativeNoticeWhenBackground` 联动；页面底栏与小计恢复正确。
+- 修复自测脚本中汇总与 `process.exit` 位于文件中间、导致部分回归块未执行的问题；新增原生通知与 nudge 服务相关断言，当前全量 376 项全部通过（CI 用的 `--no-live` 为 353 项）。
+- 同步刷新截图与像素基线，并重写 README（结构参考 OptiRoll）。
+
 ## 2.3.10 - 2026-12-12
 **安全加固：限制自定义弹窗脚本路径**
 

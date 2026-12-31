@@ -26,7 +26,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import vm from "node:vm";
 import { inflateSync } from "node:zlib";
 
-import { AlertCenter, DEFAULTS, PopupRunner, buildConfigSchema, createPlugin, footerOf, helperSuppressFlags, inMuteRange, isPopupScriptAllowed, isVolatileRef, liveConfig, normalizeConfig, speechTextOf, warmNeuralCache } from "../lib/index.js";
+import { AlertCenter, DEFAULTS, PopupRunner, buildConfigSchema, createPlugin, footerOf, helperSuppressFlags, inMuteRange, isPopupScriptAllowed, isVolatileRef, pruneTempFiles, liveConfig, normalizeConfig, speechTextOf, warmNeuralCache } from "../lib/index.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
@@ -935,7 +935,7 @@ rmSync(typeDir, { recursive: true, force: true });
 /**
  * 6. 源码静态约束 ----
  * 版式与协议里最容易悄悄回退的东西，用源码断言钉住：脚本必须保持纯 ASCII、
- * 项目名前面不能再出现图标字形、字号阶梯必须是「项目 > 任务 > 原因」，
+ * 项目名前面不能再出现图标字形、Obsidian 字号阶梯与矢量图标不能被顺手删掉，
  * 单卡槽位与剪贴板回报也不能被顺手删掉。这些不需要启动窗口，几毫秒跑完。
  * 装/卸脚本那套「自己找 DSH 自带的 node + pnpm」也归这里：它出错过一次，
  * 写死单一路径就会在这里挂。
@@ -944,15 +944,62 @@ const popupSource = readFileSync(popupScript, "utf8");
 const popupBytes = readFileSync(popupScript);
 check("popup.ps1 保持纯 ASCII", popupBytes.every((byte) => byte < 128),
 	`非 ASCII 字节 ${popupBytes.filter((byte) => byte > 127).length} 个`);
-check("popup.ps1 不再有图标字形", !popupSource.includes("0xE8B7") && !/[\u{1F300}-\u{1FAFF}]/u.test(popupSource),
-	popupSource.includes("0xE8B7") ? "still 0xE8B7" : "clean");
-check("字号阶梯还是「项目 > 任务 > 原因」，且都能被字体配置覆盖",
+check("popup.ps1 不再有图标字形或图标字体", !popupSource.includes("0xE8B7") && !popupSource.includes("0xE73E") && !popupSource.includes("$script:IconFont") && !/[\u{1F300}-\u{1FAFF}]/u.test(popupSource),
+	"clean");
+check("图标改为纯 XAML 矢量 Path 且带独立关闭按钮与停留进度条",
+	popupSource.includes("function New-VectorIcon") && popupSource.includes("System.Windows.Shapes.Path")
+		&& popupSource.includes("$script:overClose") && popupSource.includes("$script:dwellBar"),
+	"vector + close + dwell");
+// WCAG 2.x contrast check for Obsidian text & status ink tokens.
+function hexRgba(hex) {
+	const h = hex.replace("#", "");
+	return h.length === 8 ? [parseInt(h.slice(2,4),16), parseInt(h.slice(4,6),16), parseInt(h.slice(6,8),16), parseInt(h.slice(0,2),16)/255] : [parseInt(h.slice(0,2),16), parseInt(h.slice(2,4),16), parseInt(h.slice(4,6),16), 1];
+}
+function overRgba(fg, bg) { return [0,1,2].map((i) => fg[i] * fg[3] + bg[i] * (1 - fg[3])).concat([1]); }
+function lumOf(rgb) { const f = (v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }; return 0.2126 * f(rgb[0]) + 0.7152 * f(rgb[1]) + 0.0722 * f(rgb[2]); }
+function contrastOf(a, b) { const la = lumOf(a), lb = lumOf(b); return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05); }
+const themeFnAt = popupSource.slice(popupSource.indexOf("function Set-CardTheme {"));
+const themeFnBody = themeFnAt.slice(0, themeFnAt.indexOf("\n}"));
+const lightChunk = themeFnBody.slice(themeFnBody.indexOf("\x27light\x27 {"), themeFnBody.indexOf("default {"));
+const darkChunk = themeFnBody.slice(themeFnBody.indexOf("default {"));
+function tokensOf(chunk) { const out = {}; const re = /\$script:(\w+)\s*=\s*\x27(#[0-9A-Fa-f]{8})\x27/g; let m; while ((m = re.exec(chunk)) !== null) out[m[1]] = m[2]; return out; }
+const contrastRows = [];
+for (const [mode, chunk, inks] of [["dark", darkChunk, ["#FDA4AF", "#FCD34D", "#6EE7B7"]], ["light", lightChunk, ["#BE123C", "#B45309", "#047857"]]]) {
+	const tk = tokensOf(chunk);
+	const cardBg = overRgba(hexRgba(tk.CardBottom), overRgba(hexRgba(tk.CardTop), hexRgba(tk.FrameBg)));
+	for (const role of Object.keys(tk).filter((k) => k.startsWith("Text") || k === "FooterText" || k === "MoreText" || k === "VerdictText")) {
+		contrastRows.push([mode + "." + role, contrastOf(overRgba(hexRgba(tk[role]), cardBg), cardBg)]);
+	}
+	for (let i = 0; i < inks.length; i++) contrastRows.push([mode + ".statusInk" + i, contrastOf(overRgba(hexRgba(inks[i]), cardBg), cardBg)]);
+}
+const worstContrast = contrastRows.reduce((a, b) => (b[1] < a[1] ? b : a), contrastRows[0]);
+const kindAccents = { failed: (popupSource.match(/failed[^'\"]*'(#([0-9A-Fa-f]{6}))'/) || [,'#E74C3C'])[1], needs_choice: (popupSource.match(/needs_choice[^'\"]*'(#([0-9A-Fa-f]{6}))'/) || [,'#F5A623'])[1], completed: '#2ECC71' };
+for (const [mode, chunk] of [["dark", darkChunk], ["light", lightChunk]]) {
+	const tk = tokensOf(chunk);
+	const cardBg = overRgba(hexRgba(tk.CardBottom), overRgba(hexRgba(tk.CardTop), hexRgba(tk.FrameBg)));
+	const ta = mode === "dark" ? 0x2E : 0x1A, pa = mode === "dark" ? 0x1F : 0x14;
+	const withAlpha = (hex, a) => [hexRgba(hex)[0], hexRgba(hex)[1], hexRgba(hex)[2], a];
+	const pairs = mode === "dark"
+		? [["failed", "#FDA4AF"], ["needs_choice", "#FCD34D"], ["completed", "#6EE7B7"]]
+		: [["failed", "#B91C1C"], ["needs_choice", "#92400E"], ["completed", "#065F46"]];
+	for (const [kind, inkHex] of pairs) {
+		const acc = kindAccents[kind] || "#F59E0B";
+		const ink = overRgba(hexRgba(inkHex), cardBg);
+		const plateBg = overRgba(withAlpha(acc, ta / 255), overRgba(withAlpha(acc, pa / 255), cardBg));
+		const chipBg = overRgba(withAlpha(acc, 0x22 / 255), cardBg);
+		contrastRows.push([mode + "." + kind + "OnPlate", contrastOf(ink, plateBg)]);
+		contrastRows.push([mode + "." + kind + "OnChip", contrastOf(ink, chipBg)]);
+	}
+}const worstContrast2 = contrastRows.reduce((a, b) => (b[1] < a[1] ? b : a), contrastRows[0]);
+check("Concept A 全部文字与状态标签/胶囊文字对比度 >= WCAG 4.5:1（深浅两主题）", worstContrast2[1] >= 4.5, "worst=" + worstContrast2[0] + " ratio=" + worstContrast2[1].toFixed(2));
+check("Concept A 字号阶梯：单卡项目 15.5 / 单卡任务与行项目 12.5 / 原因 11.5，且可被字体配置覆盖",
 	popupSource.includes("-Size (Get-FontSize 'project' 15.5)")
+		&& popupSource.includes("-Size (Get-FontSize 'project' 12.5)")
 		&& popupSource.includes("-Size (Get-FontSize 'task' 12.5)")
-		&& popupSource.includes("-Size (Get-FontSize 'project' 15)"),
-	"context/headline/row");
+		&& popupSource.includes("-Size (Get-FontSize 'reason' 11.5)"),
+	"concept-a type scale");
 check("清单行的项目名排在任务名前面",
-	popupSource.indexOf("-Size (Get-FontSize 'project' 15)") < popupSource.indexOf("$title = New-Text"),
+	popupSource.indexOf("-Size (Get-FontSize 'project' 12.5)") < popupSource.indexOf("$title = New-Text"),
 	"order");
 check("单卡槽位与替换事件都在", popupSource.includes("Local\\dsh-nudge-card") && popupSource.includes("Local\\dsh-nudge-replace"),
 	"Mutex + Event");
@@ -1329,8 +1376,8 @@ const clientControls = clientNodes.filter((node) => ["input", "select", "textare
 check("设置页有三类提醒与主要分组", ["任务完成", "需要你选择", "执行失败", "配色", "停留秒数", "静音时段"].every((label) => clientTexts.includes(label)));
 check("设置页控件数量", clientControls.length >= 14, "controls=" + clientControls.length);
 	const clientCheckboxes = clientControls.filter((node) => node.props.type === "checkbox");
-	// 10 个原开关（含搬进「位置」组的「记住拖过的位置」）+「点击卡片回到 DSH」+「鼠标穿透」。预览卡只有一个入口，不算开关。
-	check("设置页开关是 checkbox", clientCheckboxes.length === 12, "boxes=" + clientCheckboxes.length);
+	// 11 个原开关（含搬进「位置」组的「记住拖过的位置」）+「点击卡片回到 DSH」+「鼠标穿透」+「其他应用在前台时用 Windows 原生通知」。预览卡只有一个入口，不算开关。
+	check("设置页开关是 checkbox", clientCheckboxes.length === 13, "boxes=" + clientCheckboxes.length);
 	check(
 		"点击行为有两颗开关，默认照旧回 DSH、不穿透",
 		clientTexts.includes("点击卡片回到 DSH")
@@ -1632,14 +1679,14 @@ check(
 );
 const bundleSwatches = renderClientPage().nodes.filter((node) => node.type === "button" && node.props["data-swatch"] !== undefined);
 check(
-	"底色与竖条各一排色块",
+	"底色与强调色各一排色块",
 	bundleSwatches.length === 22
 		&& bundleSwatches.filter((node) => node.props["data-on"] === "1").length === 2
 		&& bundleSwatches.every((node) => node.props["data-swatch"] === "auto" || /^#[0-9A-F]{6}$/.test(node.props["data-swatch"])),
 	"swatches=" + bundleSwatches.length + " on=" + bundleSwatches.filter((node) => node.props["data-on"] === "1").length,
 );
 const cardColorRow = renderClientPage().components.find((item) => item.type.name === "TextRow" && item.props.label === "底色（十六进制）");
-const accentColorRow = renderClientPage().components.find((item) => item.type.name === "TextRow" && item.props.label === "竖条（十六进制）");
+const accentColorRow = renderClientPage().components.find((item) => item.type.name === "TextRow" && item.props.label === "强调色（十六进制）");
 check(
 	"两项颜色也能手写十六进制",
 	cardColorRow !== undefined && accentColorRow !== undefined
@@ -1825,27 +1872,29 @@ check(
 );
 check(
 	"设置页的样卡按真卡宽度画",
-	clientSource.includes("width:384px") && clientSource.includes("、内边距 14/16") && clientSource.includes('"宽 " + cardWidth + "、内边距 14/16、'),
+	clientSource.includes("width:384px") && clientSource.includes("内边距 17/20"),
 	"client",
 );
 check(
-	"样卡按真卡的结构画，不是几行挤在一起",
-	clientSource.includes(".dsh-nudge-card-strip")
-		&& clientSource.includes(".dsh-nudge-card-verdict")
+	"样卡按 Concept A 结构画，不是几行挤在一起",
+	clientSource.includes(".dsh-nudge-card-badge")
+		&& clientSource.includes(".dsh-nudge-card-plate")
+		&& clientSource.includes(".dsh-nudge-card-tag")
+		&& clientSource.includes(".dsh-nudge-card-dwell")
 		&& clientSource.includes(".dsh-nudge-card-rule")
-		&& clientSource.includes("padding:14px 16px 14px 20px")
+		&& clientSource.includes("padding:17px 18px 14px 20px")
 		&& clientSource.includes("line-height:18px")
-		&& clientSource.includes("line-height:15px")
-		&& clientSource.includes("border-radius:12px"),
-	"strip + verdict + rule",
+		&& clientSource.includes("line-height:16px")
+		&& clientSource.includes("border-radius:14px"),
+	"badge + status plate + mini dwell bar",
 );
 check(
 	"样卡的字体栈与浓淡对齐真卡",
 	clientSource.includes("Microsoft YaHei UI")
 		&& clientSource.includes("Arial,sans-serif")
-		&& /time: \{ opacity: 0\.36/.test(clientSource)
-		&& /more: \{ opacity: 0\.46/.test(clientSource)
-		&& /footer: \{ opacity: 0\.35/.test(clientSource),
+		&& /time: \{ opacity: 0\.72/.test(clientSource)
+		&& /more: \{ opacity: 0\.78/.test(clientSource)
+		&& /footer: \{ opacity: 0\.72/.test(clientSource),
 	"font stack + opacity",
   );
 check("找 schemastery 不只靠一次 import（junction 安装也要能解析到）",
@@ -1920,7 +1969,7 @@ check(
 		&& (applySlice.match(/setDraft\(rollback\)/gu) ?? []).length >= 3
 		&& applySlice.includes("const rollback = (current) =>")
 		&& applySlice.includes("if (Object.hasOwn(merged, path)) continue;")
-		&& applySlice.includes("form.mutate(ops, snapshot.revision)")
+		&& applySlice.includes("form.mutate(ops, revisionNow())")
 		&& applySlice.includes("try {"),
 	"draft must survive a failed apply",
 );
@@ -2720,10 +2769,11 @@ check(
 );
 
 check(
-	"卡片再高也不会把自己的顶边推出屏幕",
+	"卡片再高再偏也不会把自己推出屏幕四边",
 	popupBrand.includes("if ($targetTop -lt $script:targetArea[1]) { $targetTop = $script:targetArea[1] }")
-		&& popupBrand.includes("if ($targetLeft -gt $script:targetArea[2]) { $targetLeft = $script:targetArea[2] }"),
-	"tall cards must stay inside the work area",
+		&& popupBrand.includes("if ($targetLeft -gt ($script:targetArea[2] - $cardWidthPx + $script:padPx)) { $targetLeft = $script:targetArea[2] - $cardWidthPx + $script:padPx }")
+		&& popupBrand.includes("if ($targetTop -gt ($script:targetArea[3] - $cardHeightPx + $script:padPx)) { $targetTop = $script:targetArea[3] - $cardHeightPx + $script:padPx }"),
+	"all four edges of the card must stay inside the work area",
 );
 
 check(
@@ -2775,7 +2825,7 @@ check(
 		&& indexSource.includes("visible: z")
 		&& popupBrand.includes("function Test-PartVisible {")
 		&& popupBrand.includes("if (Test-PartVisible $Payload 'title') {")
-		&& popupBrand.includes("if (-not (Test-PartVisible $Payload 'status')) {")
+		&& popupBrand.includes("if (Test-PartVisible $Payload 'status') {")
 		&& popupBrand.includes("if ($items.Count -gt 0 -and (Test-PartVisible $Payload 'items')) {"),
 );
 check(
@@ -2812,6 +2862,376 @@ function stdoutPlaceholder(text) {
 	return String(text).replace(/\s+/gu, " ").trim().slice(0, 160);
 }
 
+// ==================== 本轮 bug 修复回归测试 ====================
+check("inMuteRange 对空/非数组输入安全返回 false",
+	!inMuteRange(null, new Date()) && !inMuteRange(undefined, new Date()) && !inMuteRange([], new Date()));
+check("预览原地刷新后的缩放使用当前卡片对象，而不是初次构建的旧对象",
+	popupBrand.includes("Update-CardScale -Window $window -Card $script:card"));
+check("拖动结束后立刻复位按压/拖动标记，防止残留状态导致下次轻移误拖",
+	popupBrand.replace(/\r/g, "").includes("$script:placementDirty = $true\n                        Save-CurrentPlacement\n                        $script:pressActive = $false")
+		&& popupBrand.includes("[System.Windows.Input.Mouse]::LeftButton -ne 'Pressed'"));
+check("鼠标悬停在卡片上时不自动超时，移开后重新给足阅读时间",
+	popupBrand.includes("$script:cardHovered = $true")
+		&& popupBrand.includes("if (-not $script:clickThrough -and $script:cardHovered) {")
+		&& popupBrand.includes("if ($script:autoClose -and -not $script:pressActive -and -not $script:dragging)") );
+check("关掉底部提示时真卡不画底部分隔线或迷你进度条，且首块上边距归零仍会执行",
+	popupBrand.includes("if ($showFooterText) {")
+		&& popupBrand.includes("$dwellTrack.Visibility = 'Collapsed'")
+		&& !popupBrand.includes("if (-not $showFooterText -and $Preview) { return }"));
+check("关闭「状态与原因」时多条列表右侧状态胶囊也一起隐藏",
+	popupBrand.includes("$ShowStatus -and -not [string]::IsNullOrWhiteSpace($kindWord)")
+		&& popupBrand.includes("-ShowStatus (Test-PartVisible $Payload 'status')"));
+check("设置样卡的 items 开关画的是示例列表行与行间分隔线，不是单卡下一条多余的横线",
+	clientSource.includes(".dsh-nudge-miniitems") && clientSource.includes("className: \"dsh-nudge-card-rule\", key: \"sep\""));
+
+{
+	const childProcessMod = await import("node:child_process");
+	const nodeMod = await import("node:module");
+	const { EventEmitter } = await import("node:events");
+	const fsMod = await import("node:fs");
+	const osMod = await import("node:os");
+	const pathMod = await import("node:path");
+	const origSpawn = childProcessMod.default.spawn;
+	const spawned = [];
+	const fakeSpawn = (cmd, args, opts) => {
+		const ee = new EventEmitter();
+		ee.exitCode = null;
+		ee.stdout = new EventEmitter();
+		ee.stderr = new EventEmitter();
+		ee.kill = () => { ee.exitCode = 0; };
+		ee.unref = () => {};
+		ee.pid = 700000 + spawned.length;
+		spawned.push({ cmd, args, ee });
+		return ee;
+	};
+	childProcessMod.default.spawn = fakeSpawn;
+	nodeMod.syncBuiltinESMExports();
+	try {
+		const cfgA = structuredClone(DEFAULTS);
+		cfgA.nativeNoticeWhenBackground = true;
+		cfgA.suppressWhenFullscreen = true;
+		cfgA.sound.enabled = true;
+		const rA = new PopupRunner(cfgA, () => {});
+		const okPrev = rA.show([{ kind: "completed", sessionId: "s-prev", title: "预览任务", project: "demo", detail: "回合已完成", at: "12:00", count: 1 }], { preview: true });
+		const pArgs = spawned[0].args.join(" ");
+		const pfAt = spawned[0].args.indexOf("-PayloadFile");
+		const pfJson = pfAt >= 0 ? JSON.parse(fsMod.readFileSync(spawned[0].args[pfAt + 1], "utf8")) : {};
+		check("开启后台原生通知与全屏抑制时，预览卡仍是本地窗口而不是 -NotificationOnly",
+			okPrev && !pArgs.includes("-NotificationOnly") && pfJson.nativeNotice === false, pArgs.slice(-90));
+		rA.dispose();
+
+		const rB = new PopupRunner(structuredClone(DEFAULTS), () => {});
+		spawned.length = 0;
+		rB.show([{ kind: "completed", sessionId: "s-single", title: "单卡真实任务标题", project: "p1", detail: "回合已完成", at: "12:01", count: 1 }], {});
+		check("单卡 runner.shown 是真实条目而不是 [{}]",
+			rB.shown.length === 1 && rB.shown[0].title === "单卡真实任务标题" && rB.shown[0].sessionId === "s-single", JSON.stringify(rB.shown));
+		// 模拟被替换的旧子进程迟到 error 不影响新子进程
+		const firstEe = spawned[0].ee;
+		rB.show([{ kind: "failed", sessionId: "s-second", title: "第二张卡", project: "p2", detail: "err", at: "12:02", count: 1 }], {});
+		firstEe.emit("error", new Error("late ENOENT from old child"));
+		check("旧子进程迟到的 error 不会清空当前卡片的 child 与 shown",
+			rB.child !== null && rB.shown.length === 1 && rB.shown[0].sessionId === "s-second");
+
+		const rC = new PopupRunner(structuredClone(DEFAULTS), () => {});
+		rC.show([{ kind: "completed", sessionId: "s-p2", title: "预览2", project: "p", detail: "", at: "12:03", count: 1 }], { preview: true });
+		const prevEe = spawned[spawned.length - 1].ee;
+		prevEe.emit("error", new Error("async spawn failed"));
+		check("预览子进程异步 spawn error（无 exit 事件）会复位 previewing 与样式指纹",
+			rC.isPreviewing() === false && rC.previewStyleKey === "" && rC.previewStopFile === "");
+		// 多卡 shownItems 全量而非只第 0 条
+		const rD = new PopupRunner(structuredClone(DEFAULTS), () => {});
+		rD.show([
+			{ kind: "completed", sessionId: "a", title: "A", project: "pa", detail: "1", at: "12:04", count: 1 },
+			{ kind: "failed", sessionId: "b", title: "B", project: "pb", detail: "2", at: "12:05", count: 1 },
+		], {});
+		check("多条卡片 runner.shown 返回整批展示条目", rD.shown.length === 2, "len=" + rD.shown.length);
+	} finally {
+		childProcessMod.default.spawn = origSpawn;
+		nodeMod.syncBuiltinESMExports();
+	}
+
+	// pruneTempFiles 实测：死进程的 3 类临时文件被清，活着的当前进程文件保留
+	let deadPid = 498765;
+	while (true) {
+		try { process.kill(deadPid, 0); deadPid += 7; if (deadPid > 2000000000) break; } catch { break; }
+	}
+	const tmpDir = osMod.tmpdir();
+	const deadFiles = [
+		pathMod.join(tmpDir, "dsh-nudge-preview-payload-" + deadPid + ".json"),
+		pathMod.join(tmpDir, "dsh-nudge-payload-" + deadPid + "-1700000000000.json"),
+		pathMod.join(tmpDir, "dsh-nudge-preview-" + deadPid + ".txt"),
+	];
+	const aliveFile = pathMod.join(tmpDir, "dsh-nudge-preview-payload-" + process.pid + ".json");
+	const keepFile = pathMod.join(tmpDir, "dsh-nudge-other-" + deadPid + ".json");
+	try {
+		for (const f of [...deadFiles, aliveFile, keepFile]) fsMod.writeFileSync(f, "test", "utf8");
+		pruneTempFiles();
+		check("pruneTempFiles 清掉死进程残留预览/负载文件，保留活进程与无关文件",
+			deadFiles.every((f) => !fsMod.existsSync(f)) && fsMod.existsSync(aliveFile) && fsMod.existsSync(keepFile));
+	} finally {
+		for (const f of [...deadFiles, aliveFile, keepFile]) { try { fsMod.rmSync(f, { force: true }); } catch {} }
+	}
+
+	// titleOf 用 session.header.id 命中 session/title 缓存（approval 传的是 agent.id）
+	const handlers = {};
+	const shownBatches = [];
+	const fakeRunner = { show: (items) => { shownBatches.push(items); return true; }, dispose() {}, stopPreview() {}, isPreviewing: () => false };
+	const fakeCtx = {
+		on: (ev, fn) => { handlers[ev] = fn; },
+		get: (key) => (key === "approval" ? {} : undefined),
+		inject: undefined,
+		effect: undefined,
+		logger: undefined,
+	};
+	const sessObj = { header: { id: "sess-title-123", cwd: "E:/work/proj-demo" } };
+	const handleT = createPlugin(fakeCtx, { mergeWindowMs: 60000, sound: { enabled: false } }, { runner: fakeRunner, onStatus: () => {} });
+	if (handleT.center) {
+		handlers["session/event"]?.(sessObj, { type: "session/title", data: { title: "修登录超时问题" } });
+		handlers["approval/request"]?.({ agent: { id: "agent-id-999", session: sessObj }, displayReason: "允许执行部署命令" }, undefined);
+		const flushed = handleT.center.flush();
+		check("审批请求能按 session.header.id 命中会话标题缓存（不把 agent.id 当 key 漏掉）",
+			flushed === 1 && shownBatches[0]?.[0]?.title === "修登录超时问题", JSON.stringify(shownBatches));
+		handleT.dispose();
+	}
+}
+
+// ==================== 第二轮深度排查回归测试 ====================
+check("审批/提问条目的 sessionId 优先使用真实 session.header.id（不再拿 agent.id 当会话 ID）",
+	!indexSource.includes("sessionId: request?.agent?.id ?? \u0022unknown\u0022") && indexSource.includes("request?.agent?.session?.header?.id ?? request?.agent?.id"));
+check("原地重画只在语音配置变化时才重播语音，并在缩放后重新钉底边防出屏",
+	popupBrand.includes("if ($nextSoundKey -ne $prevSoundKey) {")
+		&& popupBrand.includes("SetWindowPos($handle2, [IntPtr]::Zero, $newLeft, $newTop")
+		&& popupBrand.includes("Get-SoundKey $script:Sound"));
+check("原地重画轮询在解析/重画成功后才记 payloadSeen，解析失败会重试且拒收数组载荷",
+	(() => {
+		const at = popupBrand.indexOf("$script:payloadPoll.Add_Tick");
+		const seg = at < 0 ? "" : popupBrand.slice(at, at + 1600);
+		return seg.indexOf("Update-CardInPlace -Payload $next -Window $window") >= 0
+			&& seg.indexOf("Update-CardInPlace -Payload $next -Window $window") < seg.indexOf("$script:payloadSeen = $text")
+			&& seg.includes("-not ($next -is [System.Array])");
+	})());
+check("client.js 试听/立即写/草稿应用都读取最新 revision 防连点冲突",
+	clientSource.includes("const freshRevision = () =>")
+		&& clientSource.includes("form.mutate(ops, freshRevision())")
+		&& clientSource.includes("form.mutate(ops, revisionNow())"));
+
+{
+	const cpMod = await import("node:child_process");
+	const modMod = await import("node:module");
+	const evMod = await import("node:events");
+	const fsMod = await import("node:fs");
+	const osMod = await import("node:os");
+	const pathMod = await import("node:path");
+	const origSpawn = cpMod.default.spawn;
+	const spawned2 = [];
+	cpMod.default.spawn = (cmd, args) => {
+		const ee = new evMod.EventEmitter();
+		ee.exitCode = null;
+		ee.stdout = new evMod.EventEmitter();
+		ee.stderr = new evMod.EventEmitter();
+		ee.kill = () => { ee.exitCode = 0; };
+		ee.unref = () => {};
+		ee.pid = 710000 + spawned2.length;
+		spawned2.push({ cmd, args, ee });
+		return ee;
+	};
+	modMod.syncBuiltinESMExports();
+	try {
+		const cfg = structuredClone(DEFAULTS);
+		const r = new PopupRunner(cfg, () => {});
+		const items = [{ kind: "completed", sessionId: "r2-p", title: "原地重画任务", project: "demo", detail: "回合已完成", at: "12:00", count: 1 }];
+		r.show(items, { preview: true });
+		cfg.accentColor = "#123456";
+		const beforeFiles = new Set(fsMod.readdirSync(osMod.tmpdir()));
+		const okRef = r.refreshPreview(items);
+		const rawText = fsMod.readFileSync(r.previewPayloadFile, "utf8");
+		const parsed = JSON.parse(rawText);
+		const tmpLeftover = fsMod.readdirSync(osMod.tmpdir()).filter(f => !beforeFiles.has(f) && f.endsWith(".tmp"));
+		check("refreshPreview 写入完整卡片对象（非条目数组）、关闭原生通知且原子写不留 .tmp",
+			okRef && !Array.isArray(parsed) && parsed.nativeNotice === false && parsed.visible && typeof parsed.visible === "object" && parsed.accent !== undefined && parsed.headline !== undefined && tmpLeftover.length === 0,
+			JSON.stringify({ okRef, isArr: Array.isArray(parsed), accent: parsed.accent, headline: parsed.headline }).slice(0, 200));
+
+		// playSoundOnly 不清空在显卡片的 shownItems
+		const rLive = new PopupRunner(structuredClone(DEFAULTS), () => {});
+		rLive.show([{ kind: "failed", sessionId: "keep-s", title: "正在显示的真卡", project: "p", detail: "e", at: "12:01", count: 1 }], {});
+		await rLive.playSoundOnly(items);
+		check("试听 playSoundOnly 不会清空正在显示卡片的 runner.shown",
+			rLive.shownItems.length === 1 && rLive.shownItems[0].title === "正在显示的真卡");
+		rLive.dispose();
+
+		// payloadFile 写盘失败时真正回退 -PayloadB64
+		const fsDef = (await import("node:fs")).default;
+		const origWrite = fsDef.writeFileSync;
+		fsDef.writeFileSync = function(file, data, ...rest) {
+			if (String(file).includes("dsh-nudge-payload-") && String(file).endsWith(".json")) {
+				const e = new Error("simulated disk full"); e.code = "ENOSPC"; throw e;
+			}
+			return origWrite.call(this, file, data, ...rest);
+		};
+		modMod.syncBuiltinESMExports();
+		try {
+			const bigRunner = new PopupRunner(structuredClone(DEFAULTS), () => {});
+			const bigOk = bigRunner.spawnOnce({ kind: "completed", items: [], headline: "big", filler: "A".repeat(40000) }, {});
+			const lastArgs = spawned2[spawned2.length - 1].args.join(" ");
+			check("payload 临时文件写失败时回退 -PayloadB64 而不是传不存在的 -PayloadFile",
+				bigOk && !spawned2[spawned2.length - 1].args.includes("-PayloadFile") && lastArgs.includes("-PayloadB64"));
+			bigRunner.dispose();
+		} finally {
+			fsDef.writeFileSync = origWrite;
+			modMod.syncBuiltinESMExports();
+		}
+		// dispose 清理预览状态与临时文件
+		r.dispose();
+		check("PopupRunner.dispose 后立即复位 previewing 与指纹并删除预览临时文件",
+			r.isPreviewing() === false && r.previewStyleKey === "" && r.previewPayloadFile === "");
+	} finally {
+		cpMod.default.spawn = origSpawn;
+		modMod.syncBuiltinESMExports();
+	}
+
+	// pruneTempFiles 区分 EPERM 与 ESRCH + 清理原子写残留 .tmp
+	{
+		const osMod = await import("node:os"); const pathMod = await import("node:path"); const fsMod = await import("node:fs");
+		const dir = osMod.tmpdir();
+		const epermPid = 498811, esrchPid = 498812;
+		const fEperm = pathMod.join(dir, "dsh-nudge-preview-payload-" + epermPid + ".json");
+		const fEsrch = pathMod.join(dir, "dsh-nudge-payload-" + esrchPid + "-1700000000000-1.json");
+		const fTmp = pathMod.join(dir, "dsh-nudge-preview-payload-" + esrchPid + ".json.tmp");
+		const origKill = process.kill;
+		try {
+			for (const f of [fEperm, fEsrch, fTmp]) fsMod.writeFileSync(f, "x", "utf8");
+			process.kill = (pid, sig) => {
+				if (pid === epermPid) { const e = new Error("EPERM"); e.code = "EPERM"; throw e; }
+				const e = new Error("ESRCH"); e.code = "ESRCH"; throw e;
+			};
+			pruneTempFiles();
+			check("pruneTempFiles 对 EPERM 进程保留文件、对 ESRCH 死进程连 .json.tmp 一起清",
+				fsMod.existsSync(fEperm) && !fsMod.existsSync(fEsrch) && !fsMod.existsSync(fTmp));
+		} finally {
+			process.kill = origKill;
+			for (const f of [fEperm, fEsrch, fTmp]) { try { fsMod.rmSync(f, { force: true }); } catch {} }
+		}
+	}
+
+	// previewWatch 不在真实提醒进程占槽时重弹预览
+	{
+		const h = {};
+		let previewLaunches = 0;
+		const realChild = { pid: 4321 };
+		const fakeRunner2 = {
+			child: realChild,
+			previewEndedAt: 0,
+			previewStyleKey: "",
+			show: () => { previewLaunches += 1; return true; },
+			dispose() {}, stopPreview() {}, isPreviewing: () => false,
+		};
+		const ctx2 = { on: (ev, fn) => { h[ev] = fn; }, get: () => undefined, inject: undefined, effect: undefined, logger: undefined };
+		const handleP = createPlugin(ctx2, { debugPreview: true, sound: { enabled: false } }, { runner: fakeRunner2 });
+		await new Promise(r => setTimeout(r, 1000));
+		const duringReal = previewLaunches;
+		fakeRunner2.child = null;
+		// 刚关掉预览冷却（previewEndedAt=0 不拦截，再压一个刚结束时间确认预览冷却本身也生效）
+		fakeRunner2.previewEndedAt = Date.now();
+		await new Promise(r => setTimeout(r, 550));
+		handleP.dispose();
+		check("真实提醒占着 helper 槽位时 previewWatch 不重弹预览抢槽，且冷却期不连弹",
+			duringReal === 0 && previewLaunches === 0, "duringReal=" + duringReal + " total=" + previewLaunches);
+	}
+}
+
+
+// ==================== 第三轮：同类项目/兄弟插件对比查漏补缺回归 ====================
+{
+	// A. 真卡后台原生通知的 -NotificationOnly 真实启动参数链路
+	const cpMod3 = await import("node:child_process");
+	const nodeMod3 = await import("node:module");
+	const fsMod3 = await import("node:fs");
+	const { EventEmitter } = await import("node:events");
+	const origSpawn3 = cpMod3.default.spawn;
+	const spawned3 = [];
+	cpMod3.default.spawn = (cmd, args) => {
+		const ee = new EventEmitter();
+		ee.exitCode = null;
+		ee.stdout = new EventEmitter();
+		ee.stderr = new EventEmitter();
+		ee.kill = () => { ee.exitCode = 0; };
+		ee.unref = () => {};
+		ee.pid = 760000 + spawned3.length;
+		spawned3.push({ cmd, args, ee });
+		return ee;
+	};
+	nodeMod3.syncBuiltinESMExports();
+	try {
+		const cfgN = structuredClone(DEFAULTS);
+		cfgN.nativeNoticeWhenBackground = true;
+		cfgN.suppressWhenFullscreen = true;
+		const logsN = [];
+		const rN = new PopupRunner(cfgN, (lv, msg) => logsN.push(lv + ":" + msg));
+		const okN = rN.show([{ kind: "completed", sessionId: "s-nat", title: "后台原生提醒", project: "demo", detail: "构建完成", at: "12:10", count: 1 }], {});
+		const argsN = spawned3.at(-1)?.args ?? [];
+		const pfIdx = argsN.indexOf("-PayloadFile");
+		const b64Idx = argsN.indexOf("-PayloadB64");
+		const pJson = pfIdx >= 0
+			? JSON.parse(fsMod3.readFileSync(argsN[pfIdx + 1], "utf8"))
+			: b64Idx >= 0 ? JSON.parse(Buffer.from(argsN[b64Idx + 1], "base64").toString("utf8")) : {};
+		check("开启 nativeNoticeWhenBackground 后真卡真正带上 -NotificationOnly 且 nativeNotice=true",
+			okN && argsN.includes("-NotificationOnly") && pJson.nativeNotice === true, `okN=${okN} hasNotif=${argsN.includes("-NotificationOnly")} native=${pJson.nativeNotice}`);
+		rN.dispose();
+
+		const cfgCustom = structuredClone(cfgN);
+		cfgCustom.popupScript = join(here, "..", "lib", "popup.ps1");
+		const rCst = new PopupRunner(cfgCustom, () => {});
+		rCst.show([{ kind: "completed", sessionId: "s-cst", title: "自定义脚本路径", project: "demo", detail: "", at: "12:11", count: 1 }], {});
+		const argsCst = spawned3.at(-1)?.args ?? [];
+		check("popupScript 非空时保持自定义契约，不传 -NotificationOnly", !argsCst.includes("-NotificationOnly"));
+		rCst.dispose();
+	} finally {
+		cpMod3.default.spawn = origSpawn3;
+		nodeMod3.syncBuiltinESMExports();
+	}
+	const psSrc3 = readFileSync(join(here, "..", "lib", "popup.ps1"), "utf8");
+	check("popup.ps1 原生通知分支按前后台分流且 Toast 过期时间跟随 StaySeconds",
+		psSrc3.includes("$payload.nativeNotice -eq $true -and -not $Preview")
+			&& psSrc3.includes("AddSeconds([double][Math]::Max(5, $StaySeconds))")
+			&& psSrc3.includes("if ($NotificationOnly) {"));
+}
+{
+	// B. apply() 向兄弟插件（dsh-guard 等）暴露 cordis nudge 服务
+	const mod3 = await import("../lib/index.js");
+	const provided3 = new Map();
+	const handlers3 = {};
+	const shownViaService = [];
+	const fakeRunner3 = { show: (items) => { shownViaService.push(items); return true; }, dispose() {}, stopPreview() {}, isPreviewing: () => false };
+	// createPlugin 内部 runner 通过 deps 注入只在直接调用时可控；用 approval 监听 + mergeWindowMs 验证 push 入队即可
+	const svcCtx3 = {
+		on: (ev, fn) => { handlers3[ev] = fn; },
+		get: (key) => (key === "approval" ? {} : undefined),
+		provide: (name, val) => { provided3.set(name, val); },
+	};
+	// apply 不接受 deps，内部 AlertCenter 用真实 runner，但只测 push 入队（mergeWindowMs 拉长不触发 flush）
+	mod3.apply(svcCtx3, { mergeWindowMs: 60000, sound: { enabled: false }, muteRanges: [] });
+	const nudgeSvc = provided3.get("nudge");
+	check("apply() 通过 ctx.provide 注册 nudge 服务且暴露 push(kind, detail)",
+		nudgeSvc != null && typeof nudgeSvc.push === "function", Array.from(provided3.keys()).join(","));
+	const acceptedByGuard = nudgeSvc ? nudgeSvc.push("failed", { title: "守护脚本故障", detail: "回滚失败明细" }) : false;
+	check("dsh-guard 风格的 push(failed, {title, detail}) 能被接收入队",
+		acceptedByGuard === true && Array.from(nudgeSvc?.pending?.values?.() ?? []).some((it) => it.title === "守护脚本故障" && it.detail === "回滚失败明细"),
+		String(acceptedByGuard));
+	if (nudgeSvc && typeof nudgeSvc.dispose === "function") nudgeSvc.dispose();
+}
+
+// ==================== 第四轮：设置页补齐 nativeNoticeWhenBackground ====================
+{
+	const clientSrc4 = readFileSync(join(here, "..", "client.js"), "utf8");
+	check("设置页为 nativeNoticeWhenBackground 提供开关并纳入全部恢复默认",
+		clientSrc4.includes('key: "nativeNoticeWhenBackground"')
+			&& clientSrc4.includes('["nativeNoticeWhenBackground", false]')
+			&& clientSrc4.includes('if (bool("nativeNoticeWhenBackground")) parts.push("后台走原生通知")'));
+	const cpMod4 = await import("node:child_process");
+	const p0 = cpMod4.spawnSync(process.execPath, [join(here, "..", "tools", "p0-c6.mjs")], { encoding: "utf8", timeout: 30000 });
+	check("tools/p0-c6.mjs 覆盖检查通过（DEFAULTS 顶层键全部纳入恢复默认）",
+		p0.status === 0 && p0.stdout.includes("OK: 全部"), (p0.stdout || "").trim().slice(-140));
+}
 console.log(results.join("\n"));
 console.log(failures === 0 ? `\nALL PASS (${results.length} checks)` : `\n${failures} FAILED of ${results.length}`);
 process.exit(failures === 0 ? 0 : 1);

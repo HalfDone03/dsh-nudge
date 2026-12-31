@@ -33,7 +33,7 @@ window.__ModuleLoader__.load({
 		/** 设置页在导航里的位置：排在「插件」(15) 后面。 */
 		const ORDER = 20;
 	/** 设置页的修订标记：这一页的界面改了就换一个，用来确认加载的是新代码。 */
-	const PANEL_REVISION = "2026-11-18.2";
+	const PANEL_REVISION = "2026-12-31.3";
 	/**
 	 * 分组导航：id 与下面每个分组容器的 id 对得上。
 	 * 顺序 = 你多久会动它一次：先看长什么样（预览），再调字、卡片、位置，
@@ -82,7 +82,7 @@ window.__ModuleLoader__.load({
 			".dsh-nudge-text{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}",
 			".dsh-nudge-label{font-size:13px;line-height:20px}",
 			".dsh-nudge-hint{font-size:11.5px;line-height:16px;color:var(--dsw-alias-label-tertiary)}",
-			".dsh-nudge-input-wide{width:260px}",
+			".dsh-nudge-input-wide{width:260px}",
 			".dsh-nudge-input{width:110px;flex:none;font:inherit;font-size:13px;padding:5px 8px;border-radius:7px;border:0.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-l2);color:var(--dsw-alias-label-primary)}",
 			".dsh-nudge-areas{width:260px;flex:none;font:inherit;font-size:13px;line-height:20px;padding:6px 8px;border-radius:7px;border:0.5px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-l2);color:var(--dsw-alias-label-primary);resize:vertical;min-height:64px}",
 			".dsh-nudge-switch{flex:none;width:36px;height:20px;margin:0;cursor:pointer;accent-color:var(--dsw-alias-state-business-primary)}",
@@ -91,20 +91,33 @@ window.__ModuleLoader__.load({
 	".dsh-nudge-group-toggle:hover{color:var(--dsw-alias-label-primary)}",
 	".dsh-nudge-group-toggle[data-on=\"1\"]{color:var(--dsw-alias-label-primary)}",
 			".dsh-nudge-error{margin:0;font-size:12px;line-height:18px;color:var(--dsw-alias-state-error-primary)}",
-			".dsh-nudge-card{position:relative;display:block;width:384px;max-width:100%;box-sizing:border-box;border-radius:12px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-l1);font-family:\"Microsoft YaHei UI\",\"Microsoft YaHei\",\"Segoe UI\",Arial,sans-serif;line-height:1.25;padding:0}",
-			".dsh-nudge-card-strip{position:absolute;left:1px;top:13px;bottom:13px;width:3px;border-radius:1.5px;background:var(--dsw-alias-state-business-primary)}",
-			".dsh-nudge-card-body{display:flex;flex-direction:column;padding:14px 16px 14px 20px;min-width:0}",
+						".dsh-nudge-card{position:relative;display:block;width:384px;max-width:100%;box-sizing:border-box;border-radius:14px;border:1px solid var(--dsw-alias-border-l2);background:linear-gradient(180deg,#FFFFFF 0%,#F3F5F9 100%);font-family:'Microsoft YaHei UI','Microsoft YaHei','Segoe UI',Arial,sans-serif;line-height:1.25;padding:0;box-shadow:0 12px 32px rgba(16,20,32,.12)}",
+			".dsh-nudge-card-body{display:flex;flex-direction:column;padding:17px 18px 14px 20px;min-width:0}",
 			/* 关掉上面的块之后，顶上那块不该再带着自己的上边距（真卡里是同一个规则，见 popup.ps1 的 $firstCarrier）。 */
 			".dsh-nudge-card-body > *:first-child{margin-top:0}",
-			".dsh-nudge-card-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-top:2px}",
-			".dsh-nudge-card-ctx{display:flex;align-items:baseline;margin-top:7px}",
-			".dsh-nudge-card-task{display:flex;align-items:baseline;margin-top:2px;line-height:18px}",
-			".dsh-nudge-card-verdict{margin-top:8px;border-radius:6px;padding:6px 9px;background:var(--dsw-alias-bg-l2);display:flex;flex-direction:column}",
-			".dsh-nudge-card-verdictrow{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;line-height:15px}",
-			".dsh-nudge-card-rule{height:1px;margin:11px 0 1px;background:var(--dsw-alias-border-l2)}",
-			".dsh-nudge-card-more{display:flex;align-items:baseline;margin-top:8px}",
-			".dsh-nudge-card-footer{display:flex;align-items:baseline;margin-top:12px}",
-				".dsh-nudge-card-bar{display:flex;align-items:center;gap:10px;padding:9px 0 2px;margin-top:10px;border-top:0.5px solid color-mix(in srgb,currentColor 16%,transparent)}",
+			".dsh-nudge-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:0}",
+			".dsh-nudge-card-headleft{display:flex;align-items:center;min-width:0;flex:1}",
+			".dsh-nudge-card-badge{width:34px;height:34px;flex:none;border-radius:10px;background:rgba(245,158,11,.14);border:1px solid rgba(245,158,11,.24);display:flex;align-items:center;justify-content:center;box-sizing:border-box;margin-right:11px}",
+			".dsh-nudge-card-count{margin-left:8px;border-radius:9px;background:rgba(128,138,156,.16);padding:1px 6px;font-size:10px;font-weight:600;line-height:14px;opacity:.9}",
+			".dsh-nudge-card-ctx{display:flex;align-items:center;margin-top:15px}",
+			".dsh-nudge-card-task{display:flex;align-items:baseline;margin-top:5px;line-height:18px}",
+			".dsh-nudge-card-plate{margin-top:12px;border-radius:9px;padding:9px 11px;background:rgba(245,158,11,.12);display:flex;align-items:flex-start;gap:8px}",
+			".dsh-nudge-card-tag{flex:none;border-radius:5px;padding:2px 6px;background:rgba(245,158,11,.18);color:#B45309;font-weight:600;line-height:15px;margin-top:1px}",
+			".dsh-nudge-card-platereason{flex:1;min-width:0;line-height:16px}",
+			".dsh-nudge-card-rule{height:1px;margin:0;background:var(--dsw-alias-border-l2)}",
+			".dsh-nudge-miniitems{margin-top:13px;display:flex;flex-direction:column}",
+			".dsh-nudge-minirow{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding-bottom:10px}",
+			".dsh-nudge-minileft{display:flex;align-items:flex-start;min-width:0;flex:1}",
+			".dsh-nudge-minidot{width:6px;height:6px;border-radius:50%;flex:none;margin:4px 7px 0 0}",
+			".dsh-nudge-miniproj{font-size:12.5px;font-weight:600;line-height:16px}",
+			".dsh-nudge-minitask{font-size:12px;line-height:16px;margin-top:2px;margin-left:13px;opacity:.82}",
+			".dsh-nudge-miniright{display:flex;flex-direction:column;align-items:flex-end;flex:none;gap:3px;margin-left:10px}",
+			".dsh-nudge-minichip{border-radius:4px;padding:1px 5px;font-size:10px;font-weight:600;line-height:14px;background:rgba(245,158,11,.16);color:#92400E}",
+			".dsh-nudge-card-more{display:flex;align-items:center;margin-top:8px}",
+			".dsh-nudge-card-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:13px;padding-top:10px;border-top:1px solid var(--dsw-alias-border-l2)}",
+			".dsh-nudge-card-dwell{width:42px;height:3px;flex:none;border-radius:1.5px;background:rgba(128,138,156,.22);overflow:hidden}",
+			".dsh-nudge-card-dwellfill{height:3px;width:68%;border-radius:1.5px;background:#F59E0B}",
+			".dsh-nudge-card-bar{display:flex;align-items:center;gap:10px;padding:9px 0 2px;margin-top:10px;border-top:0.5px solid color-mix(in srgb,currentColor 16%,transparent)}",
 				".dsh-nudge-card-bar-space{flex:1}",
 				".dsh-nudge-card-bar .dsh-nudge-btn{font-size:10.5px;padding:3px 8px;border-radius:6px;border:0.5px solid color-mix(in srgb,currentColor 20%,transparent);background:transparent;color:inherit;cursor:pointer;white-space:nowrap}",
 				".dsh-nudge-card-bar .dsh-nudge-btn:hover:not(:disabled){background:color-mix(in srgb,currentColor 8%,transparent)}",
@@ -121,7 +134,7 @@ window.__ModuleLoader__.load({
 			".dsh-nudge-btn:disabled{opacity:.5;cursor:not-allowed}",
 			".dsh-nudge-btn[data-on=\"1\"]{border-color:var(--dsw-alias-state-business-primary);color:var(--dsw-alias-state-business-primary)}",
 			".dsh-nudge-applybar{position:sticky;bottom:0;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 14px;border-radius:10px;border:0.5px solid var(--dsw-alias-state-business-primary);background:var(--dsw-alias-bg-l1);box-shadow:0 2px 12px rgba(0,0,0,.12)}",
-			".dsh-nudge-applytext{flex:1;font-size:13px;line-height:20px}",
+			".dsh-nudge-applytext{flex:1;font-size:13px;line-height:20px}",
 			".dsh-nudge-applyerror{flex-basis:100%;margin:0}",
 
 			".dsh-nudge-applywhere{display:flex;align-items:center;flex-wrap:wrap;font-size:12px;line-height:18px;opacity:.75}",
@@ -486,7 +499,7 @@ function SwitchRow(props) {
 		}
 
 		/** 每一类文字的默认字号：和 lib/popup.ps1 里 New-Text 的兜底值一致，样卡才画得像真的。 */
-		const ROLE_SIZE = { title: 14, project: 15.5, task: 12.5, reason: 10.5, status: 10.5, time: 10, more: 10.5, footer: 10 };
+		const ROLE_SIZE = { title: 13.5, project: 15.5, task: 12.5, reason: 11.5, status: 10.5, time: 11, more: 11, footer: 10.5 };
 		/** 九宫格：九个位置，按 CSS 网格的顺序排成三行三列。 */
 		/**
 		 * 常见的中文 SAPI 语音 + 「系统默认」+「自定义」。
@@ -541,19 +554,19 @@ const COLOR_CHOICES = [["", "跟随主题"], ["#FFFFFF", "白"], ["#E6E6E6", "�
 		/** 每一类文字在真卡里的浓淡：颜色留空时按这个透明度走（对齐 popup.ps1 的 TextPrimary / TextBody / TextMuted 等）。 */
 const ROLE_LOOK = {
 	title: { opacity: 1, weight: 600 },
-	project: { opacity: 1, weight: 600 },
-	task: { opacity: 0.94, weight: 400 },
-	reason: { opacity: 0.86, weight: 400 },
+	project: { opacity: 0.96, weight: 600 },
+	task: { opacity: 0.88, weight: 500 },
+	reason: { opacity: 0.95, weight: 400 },
 	status: { opacity: 1, weight: 600 },
-	time: { opacity: 0.36, weight: 400 },
-	more: { opacity: 0.46, weight: 400 },
-	footer: { opacity: 0.35, weight: 400 },
+	time: { opacity: 0.72, weight: 400 },
+	more: { opacity: 0.78, weight: 400 },
+	footer: { opacity: 0.72, weight: 400 },
 };
 		/** 样卡配色：auto 跟着页面主题走，light / dark 强制成对应底色。 */
 		const THEME_SKIN = {
 			auto: null,
-			light: { background: "#ffffff", color: "#1b1b1f", borderColor: "rgba(0,0,0,.12)" },
-			dark: { background: "#1f2124", color: "#f2f3f5", borderColor: "rgba(255,255,255,.14)" },
+			light: { background: "linear-gradient(180deg,#FFFFFF 0%,#F3F5F9 100%)", color: "#0F172A", borderColor: "rgba(15,23,42,.16)" },
+			dark: { background: "linear-gradient(180deg,#212735 0%,#171C27 100%)", color: "#F5F7FB", borderColor: "rgba(255,255,255,.24)" },
 		};
 		/**
 		 * 每一组「恢复默认」写回去的值。必须和 `lib/index.js` 的 `DEFAULTS` 一致，
@@ -600,6 +613,7 @@ const ROLE_LOOK = {
 			["when", [
 				["showWhenFocused", true],
 				["suppressWhenFullscreen", false],
+				["nativeNoticeWhenBackground", false],
 				["alertOnToolError", true],
 				["quietToolErrors", true],
 			]],
@@ -771,6 +785,15 @@ const ROLE_LOOK = {
 				});
 			};
 
+			/** 取当前最新 revision，避免连点两次都用闭包里过期的 revision 导致第二次被宿主拒绝。 */
+			const freshRevision = () => {
+				try {
+					const fresh = form.getSnapshot?.();
+					if (fresh !== undefined && Number.isFinite(fresh.revision)) return fresh.revision;
+				} catch {}
+				return snapshot.revision;
+			};
+
 			/**
 			 * 立刻写一项，不进草稿（弹预览卡这类动作要马上见效）。
 			 * @param {string} key 字段路径
@@ -778,7 +801,7 @@ const ROLE_LOOK = {
 			 */
 			const writeNow = (key, next) => {
 				setFailure("");
-				Promise.resolve(form.mutate([{ op: "set", path: key.split("."), value: next }], snapshot.revision))
+				Promise.resolve(form.mutate([{ op: "set", path: key.split("."), value: next }], freshRevision()))
 					.then((ok) => {
 						if (ok === false) setFailure("宿主没接受这次修改，已刷新成当前值。");
 					})
@@ -927,7 +950,7 @@ const ROLE_LOOK = {
 
 				let result;
 				try {
-					result = form.mutate(ops, snapshot.revision);
+					result = form.mutate(ops, revisionNow());
 				} catch (error) {
 					// 同步抛错：不能再走 retryOneByOne（它此时还没被初始化），直接说清楚。
 					setSaved(false);
@@ -1057,8 +1080,8 @@ const ROLE_LOOK = {
 				"sound",
 				// 自定义脚本路径也是配置的一部分，导出/导入别把它丢了（改了要重启才生效）。
 				"popupScript",
-			];
-
+			];
+
 			/**
 			 * 属于配置、但不该跟着「导出 / 导入」走的键：它们是这台机器上的路径，
 			 * 换机器就没有意义。故意用常量而不是字面量，免得被「键表不许出现」的断言误伤。
@@ -1244,6 +1267,7 @@ const ROLE_LOOK = {
 				const parts = [];
 				if (!bool("showWhenFocused")) parts.push("前台不弹");
 				if (bool("suppressWhenFullscreen")) parts.push("全屏不弹");
+				if (bool("nativeNoticeWhenBackground")) parts.push("后台走原生通知");
 				if (bool("quietToolErrors")) parts.push("中途报错先忍");
 				if (bool("alertOnToolError")) parts.push("工具报错单独弹");
 				return parts.length === 0 ? "不设条件" : parts.join(" · ");
@@ -1262,7 +1286,7 @@ const ROLE_LOOK = {
 				return Object.keys(base).length === 0 ? null : base;
 			})();
 			/** 竖条的颜色：留空就用 CSS 里那套按主题走的色。 */
-			const stripStyle = text("accentColor") === "" ? undefined : { background: text("accentColor") };
+			const accentStyle = text("accentColor") === "" ? undefined : { background: text("accentColor") };
 			/**
 			 * 样卡里的一行：点一下就把它设为正在调的那一类。
 			 * @param {string} role 文字类别
@@ -1295,6 +1319,12 @@ const ROLE_LOOK = {
 						title: "点一下改「" + roleLabel(role) + "」",
 					},
 					roleSample(role),
+				);
+			const iconColor = text("accentColor") !== "" ? text("accentColor") : (themeValue === "dark" ? "#6EE7B7" : "#047857");
+			const mutedIconColor = "rgba(128,138,156,.9)";
+			const svgIcon = (key, paths, size, color, marginRight) =>
+				h("span", { key, style: { display: "inline-flex", alignItems: "center", flex: "none", color: color || iconColor, marginRight: marginRight || 0 } },
+					h("svg", { viewBox: "0 0 20 20", width: size, height: size, fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round", strokeLinejoin: "round" }, ...paths.map((d, i) => h("path", { key: i, d }))),
 				);
 
 			return h("div", { className: "dsh-nudge-settings" }, [
@@ -1356,21 +1386,39 @@ const ROLE_LOOK = {
 						"div",
 						{ className: "dsh-nudge-card", key: "card", style: skin === null ? undefined : skin },
 						[
-							h("div", { className: "dsh-nudge-card-strip", key: "strip", style: stripStyle }),
 							h("div", { className: "dsh-nudge-card-body", key: "body" }, [
-								partOn("title") ? h("div", { className: "dsh-nudge-card-head", key: "head" }, [cardLine("title"), cardLine("time")]) : null,
-								partOn("project") ? h("div", { className: "dsh-nudge-card-ctx", key: "ctx" }, [cardLine("project")]) : null,
+								partOn("title") ? h("div", { className: "dsh-nudge-card-head", key: "head" }, [
+									h("div", { className: "dsh-nudge-card-headleft", key: "hl" }, [
+										h("div", { className: "dsh-nudge-card-badge", key: "badge" }, [svgIcon("bi", ["M10 3L2 17h16L10 3z", "M10 8v4", "M10 14h0.01"], 18, iconColor)]),
+										cardLine("title"),
+										h("span", { className: "dsh-nudge-card-count", key: "cnt" }, "1"),
+									]),
+									h("span", { key: "hr", style: { display: "inline-flex", alignItems: "center", gap: "8px" } }, [cardLine("time"), svgIcon("x", ["M6 6l8 8", "M14 6l-8 8"], 14, mutedIconColor)]),
+								]) : null,
+								partOn("project") ? h("div", { className: "dsh-nudge-card-ctx", key: "ctx" }, [svgIcon("fi", ["M2.5 5.5h5l2 2h8v10h-15z"], 14, mutedIconColor, "6px"), cardLine("project")]) : null,
 								partOn("task") ? h("div", { className: "dsh-nudge-card-task", key: "task" }, [cardLine("task")]) : null,
-								partOn("status")
-									? h("div", { className: "dsh-nudge-card-verdict", key: "verdict" }, [
-											// 真卡的「完成：」和原因是同一行的左右两列，样卡也照这个排。
-											h("div", { className: "dsh-nudge-card-verdictrow", key: "row" }, [cardLine("status"), cardLine("reason")]),
-										])
-									: null,
-								partOn("items") ? h("div", { className: "dsh-nudge-card-rule", key: "rule" }) : null,
+								partOn("status") ? h("div", { className: "dsh-nudge-card-plate", key: "plate" }, [
+									h("span", { className: "dsh-nudge-card-tag", key: "tag" }, [cardLine("status")]),
+									h("span", { className: "dsh-nudge-card-platereason", key: "pr" }, [cardLine("reason")]),
+								]) : null,
+								partOn("items") ? h("div", { className: "dsh-nudge-miniitems", key: "items" }, [
+					h("div", { className: "dsh-nudge-minirow", key: "r1" }, [
+						h("div", { className: "dsh-nudge-minileft" }, [h("span", { className: "dsh-nudge-minidot", style: { background: text("accentColor") !== "" ? text("accentColor") : "#F5A623" } }), h("div", { style: { minWidth: 0 } }, [h("div", { className: "dsh-nudge-miniproj" }, "dsh-nudge"), h("div", { className: "dsh-nudge-minitask" }, "跑测试")])]),
+						h("div", { className: "dsh-nudge-miniright" }, [partOn("status") ? h("span", { className: "dsh-nudge-minichip" }, "完成") : null, h("span", { style: { fontSize: "10.5px", opacity: 0.62 } }, "12:04")]),
+					]),
+					h("div", { className: "dsh-nudge-card-rule", key: "sep" }),
+					h("div", { className: "dsh-nudge-minirow", style: { paddingTop: "10px", paddingBottom: 0 }, key: "r2" }, [
+						h("div", { className: "dsh-nudge-minileft" }, [h("span", { className: "dsh-nudge-minidot", style: { background: text("accentColor") !== "" ? text("accentColor") : "#E74C3C" } }), h("div", { style: { minWidth: 0 } }, [h("div", { className: "dsh-nudge-miniproj" }, "web-console"), h("div", { className: "dsh-nudge-minitask" }, "构建前端")])]),
+						h("div", { className: "dsh-nudge-miniright" }, [partOn("status") ? h("span", { className: "dsh-nudge-minichip" }, "失败") : null, h("span", { style: { fontSize: "10.5px", opacity: 0.62 } }, "12:02")]),
+					]),
+				]) : null,
 								partOn("more") ? h("div", { className: "dsh-nudge-card-more", key: "more" }, [cardLine("more")]) : null,
-								partOn("footer") ? h("div", { className: "dsh-nudge-card-footer", key: "footer" }, [cardLine("footer")]) : null,
+								partOn("footer") ? h("div", { className: "dsh-nudge-card-footer", key: "footer" }, [
+									h("span", { key: "fl", style: { display: "inline-flex", alignItems: "center", minWidth: 0 } }, [svgIcon("ai", ["M5.5 14.5l9-9", "M7 5.5h7.5V13"], 13, mutedIconColor, "6px"), cardLine("footer")]),
+									h("span", { className: "dsh-nudge-card-dwell", key: "dwell" }, [h("div", { className: "dsh-nudge-card-dwellfill", style: accentStyle })]),
+								]) : null,
 							].filter((node) => node !== null)),
+							
 							h(
 								"div",
 								{ className: "dsh-nudge-card-bar", key: "bar" },
@@ -1400,7 +1448,7 @@ const ROLE_LOOK = {
 					h(
 						"p",
 						{ className: "dsh-nudge-intro", key: "cardhint" },
-						"宽 " + cardWidth + "、内边距 14/16、左侧 3px 竖条；文字自上而下固定排布，能调的只有尺寸和字号。",
+						"宽 " + cardWidth + "、圆角 14、内边距 17/20、状态胶囊面板与右下角迷你进度条；文字自上而下固定排布，能调的只有尺寸和字号。",
 					),
 				]),
 
@@ -1559,11 +1607,11 @@ const ROLE_LOOK = {
 					]),
 					h("div", { className: "dsh-nudge-block", key: "accentcolor" }, [
 						h("div", { className: "dsh-nudge-text", key: "text" }, [
-							h("span", { className: "dsh-nudge-label", key: "label" }, "左侧竖条"),
-							h("span", { className: "dsh-nudge-hint", key: "hint" }, "留空按类别：完成绿、待选橙、失败红。" ),
+							h("span", { className: "dsh-nudge-label", key: "label" }, "强调色"),
+							h("span", { className: "dsh-nudge-hint", key: "hint" }, "留空按类别：完成绿、待选橙、失败红；作用于图标盒、状态面板与底部进度条。" ),
 						]),
 						h(ColorSwatches, { key: "sw", value: text("accentColor"), disabled, onPick: (next) => write("accentColor", next) }),
-						focusedRow("accentColor", "竖条", "#4DABF7"),
+						focusedRow("accentColor", "强调色", "#4DABF7"),
 					]),
 				]),
 
@@ -1701,15 +1749,15 @@ const ROLE_LOOK = {
 					h(SwitchRow, {
 						key: "sound.enabled",
 						label: "卡片弹出时出声",
-						hint: "提醒送达或原生通知提交成功后才出提示音；全屏改为系统通知加后台播报，静音时段和关闭的提醒类别不出声。默认念「类别 + 任务名 + 状态原因」。",
+						hint: "提醒送达或原生通知提交成功后才出提示音；全屏改为系统通知加后台播报，静音时段和关闭的提醒类别不出声。默认念「类别 + 任务名 + 状态原因」。",
 						checked: bool("sound.enabled"),
 						disabled,
 						onChange: (next) => write("sound.enabled", next),
 					}),
-					bool("sound.enabled")
-						? null
-						: h("p", { className: "dsh-nudge-warn", key: "soundoff" },
-							"语音现在是关的，所以提醒不会出声。如果你没主动关过，多半是 profile 配置被重写过、回到默认值了。"),
+					bool("sound.enabled")
+						? null
+						: h("p", { className: "dsh-nudge-warn", key: "soundoff" },
+							"语音现在是关的，所以提醒不会出声。如果你没主动关过，多半是 profile 配置被重写过、回到默认值了。"),
 					h(SelectRow, {
 						key: "sound.source",
 						label: "声音来源",
@@ -1734,10 +1782,10 @@ const ROLE_LOOK = {
 								onChange: (next) => write("sound.presetVoice", next),
 							})
 						: null,
-					text("sound.source") === "preset"
-						? h("p", { className: "dsh-nudge-warn", key: "presetreq" },
-							"前置需求：需安装 dsh-voice 插件并保持联网；未装或断网时自动改用系统朗读（仍是一个音色念完整内容）。")
-						: null,
+					text("sound.source") === "preset"
+						? h("p", { className: "dsh-nudge-warn", key: "presetreq" },
+							"前置需求：需安装 dsh-voice 插件并保持联网；未装或断网时自动改用系统朗读（仍是一个音色念完整内容）。")
+						: null,
 					text("sound.source") === "file"
 						? h(TextRow, {
 								key: "sound.file",
@@ -1846,7 +1894,7 @@ const ROLE_LOOK = {
 								type: "button",
 								className: "dsh-nudge-btn",
 								disabled,
-								title: "按现在的设置播一次（语音总开关只影响真实提醒，试听照样出声）；语音相关的改动会一起生效（其它改动仍留在草稿里）",
+								title: "按现在的设置播一次（语音总开关只影响真实提醒，试听照样出声）；语音相关的改动会一起生效（其它改动仍留在草稿里）",
 								onClick: () => {
 									// 试听必须反映「你刚改的」，而不只是「已应用的」：把草稿里所有
 									// sound.* 和试听信号一次性写下去，其它组的改动仍留在草稿里。
@@ -1855,7 +1903,7 @@ const ROLE_LOOK = {
 										.map(([path, value]) => ({ op: "set", path: path.split("."), value }));
 									ops.push({ op: "set", path: ["sound", "previewNonce"], value: String(Date.now()) });
 									setFailure("");
-									Promise.resolve(form.mutate(ops, snapshot.revision))
+									Promise.resolve(form.mutate(ops, freshRevision()))
 										.then((ok) => {
 											if (ok === false) setFailure("宿主没接受这次修改，已刷新成当前值。");
 										})
@@ -1892,10 +1940,18 @@ const ROLE_LOOK = {
 					h(SwitchRow, {
 						key: "suppressWhenFullscreen",
 						label: "全屏时不打扰",
-						hint: "看视频、打游戏、演示时不在画面上弹卡；Windows 通知能力可用且未关闭时，改用不抢前台的原生通知并播报。关闭 Windows 通知仍会跳过提醒。",
+						hint: "看视频、打游戏、演示时不在画面上弹卡；Windows 通知能力可用且未关闭时，改用不抢前台的原生通知并播报。关闭 Windows 通知仍会跳过提醒。",
 						checked: bool("suppressWhenFullscreen"),
 						disabled,
 						onChange: (next) => write("suppressWhenFullscreen", next),
+					}),
+					h(SwitchRow, {
+						key: "nativeNoticeWhenBackground",
+						label: "其他应用在前台时用 Windows 原生通知",
+						hint: "开着时，DSH 不是前台窗口就改发原生通知并后台播报，不弹卡片；DSH 在前台仍正常弹卡。关闭 Windows 通知时不会显示自定义卡片。",
+						checked: bool("nativeNoticeWhenBackground"),
+						disabled,
+						onChange: (next) => write("nativeNoticeWhenBackground", next),
 					}),
 					h(SwitchRow, {
 						key: "quietToolErrors",

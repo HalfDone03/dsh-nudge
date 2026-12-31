@@ -68,10 +68,50 @@ const psOut = (result) => result.stdout.split(/\r?\n/u).filter(Boolean).map((lin
 const offLines = psOut(off);
 assert.equal(off.status, 2, off.stderr);
 assert(offLines.some((status) => status.type === "notification" && status.status === "unavailable"), "without the background opt-in there is no native background route");
-const plain = script({ ...ordinary, nativeNotice: true }, []);
-assert.equal(plain.status, 2, "an explicit NotificationOnly call still needs the guard");
+// Legacy contract: an explicit -NotificationOnly call without -SuppressWhenFullscreen is
+// still rejected with fullscreen-check-disabled even when the payload opts in.
+// Legacy contract: a -NotificationOnly call WITHOUT the background opt-in (nativeNotice
+// unset) is still rejected with fullscreen-check-disabled unless -SuppressWhenFullscreen
+// routes through the fullscreen gate. This is the old CLI contract that dsh-guard/custom
+// scripts depended on, kept intact while real cards now pass nativeNotice=true.
+const legacyPayload = { ...ordinary, nativeNotice: false, notification: undefined };
+const plain = script(legacyPayload, []);
+assert.equal(plain.status, 2, "a legacy NotificationOnly call still needs the guard");
 assert.equal(psOut(plain).at(-1).reason, "fullscreen-check-disabled");
-const dark = script({ ...ordinary, nativeNotice: true }, ["-SuppressWhenFullscreen"]);
+const dark = script(legacyPayload, ["-SuppressWhenFullscreen"]);
 assert.equal(dark.status, 2);
-assert(psOut(dark).some((status) => status.type === "notification" && status.status === "unavailable" && ["not-fullscreen", "fullscreen-check-disabled"].includes(status.reason)), "background mode cannot bypass an explicit native-only invocation");
+assert(psOut(dark).some((status) => status.type === "notification" && status.status === "unavailable" && ["not-fullscreen", "fullscreen-check-disabled"].includes(status.reason)), "legacy native-only invocation cannot bypass the explicit guard");
+// Real launchArgs wiring: nativeNoticeWhenBackground real cards must actually receive
+// -NotificationOnly (previously missing, so real cards always showed a WPF window).
+import childProcess from "node:child_process";
+import { EventEmitter } from "node:events";
+import { readFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+const origSpawn = childProcess.spawn;
+const launched = [];
+childProcess.spawn = (cmd, args) => {
+	const ee = new EventEmitter();
+	ee.exitCode = null;
+	ee.stdout = new EventEmitter();
+	ee.stderr = new EventEmitter();
+	ee.kill = () => { ee.exitCode = 0; };
+	ee.pid = 987654;
+	launched.push(args);
+	return ee;
+};
+syncBuiltinESMExports();
+try {
+	const runner = new PopupRunner(normalizeConfig(configure()), () => {});
+	runner.show([scenario]);
+	assert(launched[0].includes("-NotificationOnly"), "real background native card passes -NotificationOnly");
+	launched.length = 0;
+	runner.show([scenario], { preview: true });
+	assert(!launched[0].includes("-NotificationOnly"), "preview never uses -NotificationOnly");
+	runner.dispose();
+} finally {
+	childProcess.spawn = origSpawn;
+	syncBuiltinESMExports();
+}
+const psSource = readFileSync(helper, "utf8");
+assert(psSource.includes("$ExpirationTime = [DateTimeOffset]::UtcNow.AddSeconds(") || psSource.includes("AddSeconds([double][Math]::Max(5, $StaySeconds))"), "toast expiry follows StaySeconds");
 console.log("native background fallback contracts OK");

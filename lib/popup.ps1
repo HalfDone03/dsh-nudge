@@ -307,9 +307,28 @@ $script:ShadowPad = 14
 # is touched, so resizing back and forth never compounds the factor.
 $script:textBase = @{}
 $script:scaleBase = 0
-$script:CardRadius = 12
+$script:CardRadius = 14
 $script:FontStack = 'Microsoft YaHei UI, Microsoft YaHei, Segoe UI, Arial'
-$script:IconFont = 'Segoe MDL2 Assets'
+$script:MonoFont = 'Consolas, Segoe UI'
+$script:clickThrough = $false
+$script:overClose = $false
+$script:dwellBar = $null
+$script:dwellTrack = $null
+$script:countdownText = $null
+$script:dwellTimer = $null
+$script:dwellTotal = 15
+$script:dwellUntil = [DateTime]::UtcNow
+# Obsidian vector icon geometry on a 20x20 grid: pure XAML path data, no icon font.
+$script:IconGeos = @{
+    check  = 'M5 10.5l3.2 3.2L15.5 6.5'
+    fail   = 'M10 2.8a7.2 7.2 0 1 0 0 14.4a7.2 7.2 0 1 0 0 -14.4 M6.9 6.9l6.2 6.2 M13.1 6.9l-6.2 6.2'
+    choice = 'M10 3L2 17h16L10 3z M10 8v4 M10 14h0.01'
+    ask    = 'M7.8 7.6a2.3 2.3 0 1 1 3.4 2c-.8.5-1.2 1-1.2 2.1 M10 14.2h0.01'
+    folder = 'M2.5 5.5h5l2 2h8v10h-15z'
+    arrow  = 'M5.5 14.5l9-9 M7 5.5h7.5V13'
+    close  = 'M6 6l8 8 M14 6l-8 8'
+    more   = 'M4 10h0.02 M10 10h0.02 M16 10h0.02'
+}
 
 # Typography overrides. The plugin ships one {color, size} pair per text
 # role; an empty colour or a zero size means "keep the built-in value",
@@ -370,73 +389,89 @@ function Get-FontWeight {
     return $Fallback
 }
 
-# Palette: two surfaces (dark glass / light glass) sharing one token list, so
-# every colour below is referenced from here and switching theme never needs a
-# second code path. Values are filled in by Set-CardTheme before the first card
-# is built; the assignments here are the dark defaults plus a documented fallback
-# in case anything runs before theming.
-$script:CardTop = '#F8212530'
-$script:CardBottom = '#F8181B24'
-$script:CardEdge = '#2BFFFFFF'
-$script:CardEdgeHover = '#5CFFFFFF'
-$script:TextPrimary = '#FFFFFFFF'
-$script:TextBody = '#F0FFFFFF'
-$script:TextMuted = '#8AFFFFFF'
-$script:TextFaint = '#5CFFFFFF'
-$script:TextGhost = '#4DFFFFFF'
-$script:RuleColor = '#1FFFFFFF'
-$script:VerdictText = '#DCFFFFFF'
-$script:MoreText = '#75FFFFFF'
-$script:FooterText = '#59FFFFFF'
-$script:FrameBg = '#FF1F1F1F'
-$script:EdgeFailed = '#4DE74C3C'
-$script:EdgeChoice = '#45F5A623'
-$script:ShadowOpacity = 0.42
+# Concept A palette: deep navy glass with amber-tinted plates and semantic chips.
+# Text inks are solid high-contrast colours (WCAG >= 4.5:1 on their surfaces).
+$script:CardTop = '#F7212735'
+$script:CardBottom = '#F7171C27'
+$script:CardEdge = '#3DFFFFFF'
+$script:CardEdgeHover = '#66FFFFFF'
+$script:BadgeBg = '#1FFFFFFF'
+$script:BadgeEdge = '#26FFFFFF'
+$script:TrackColor = '#26FFFFFF'
+$script:TextPrimary = '#FFF5F7FB'
+$script:TextBody = '#FFF4F6FA'
+$script:TextProject = '#FFE8EDF7'
+$script:TextTask = '#FFC9D2E2'
+$script:TextRowTitle = '#FFCFD8E6'
+$script:TextMuted = '#FF9BA6B8'
+$script:TextFaint = '#FFA5B0C2'
+$script:TextGhost = '#FF8E9AAE'
+$script:RuleColor = '#1AFFFFFF'
+$script:VerdictText = '#FFF4F6FA'
+$script:MoreText = '#FF9BA6B8'
+$script:FooterText = '#FF9BA6B8'
+$script:FrameBg = '#FF222734'
+$script:EdgeFailed = '#3DFFFFFF'
+$script:EdgeChoice = '#3DFFFFFF'
+$script:ShadowOpacity = 0.5
 
 function Set-CardTheme {
     param([string]$Name)
     switch ($Name) {
         'light' {
-            # Light glass: near-white surface, ink text ramp, and a much softer
-            # shadow - a 0.42 black halo on a white card looks like dirt.
             $script:ThemeName = 'light'
-            $script:CardTop = '#F7FBFCFE'
-            $script:CardBottom = '#F4ECEEF3'
-            $script:CardEdge = '#22000000'
-            $script:CardEdgeHover = '#40000000'
-            $script:TextPrimary = '#FF14171C'
-            $script:TextBody = '#FF23282F'
-            $script:TextMuted = '#FF5B6472'
-            $script:TextFaint = '#FF8A929E'
-            $script:TextGhost = '#FFA8AFB9'
-            $script:RuleColor = '#14000000'
-            $script:VerdictText = '#E014171C'
-            $script:MoreText = '#FF6E7686'
-            $script:FooterText = '#FF8A929E'
-            $script:FrameBg = '#FFF0F2F5'
-            $script:ShadowOpacity = 0.18
+            $script:CardTop = '#FEFFFFFF'
+            $script:CardBottom = '#FFF3F5F9'
+            $script:CardEdge = '#290F172A'
+            $script:CardEdgeHover = '#4D0F172A'
+            $script:BadgeBg = '#120F172A'
+            $script:BadgeEdge = '#1A0F172A'
+            $script:TrackColor = '#1F0F172A'
+            $script:TextPrimary = '#FF0F172A'
+            $script:TextBody = '#FF1E293B'
+            $script:TextProject = '#FF162032'
+            $script:TextTask = '#FF334155'
+            $script:TextRowTitle = '#FF273449'
+            $script:TextMuted = '#FF475569'
+            $script:TextFaint = '#FF475569'
+            $script:TextGhost = '#FF5B6B82'
+            $script:RuleColor = '#1A0F172A'
+            $script:VerdictText = '#FF1E293B'
+            $script:MoreText = '#FF475569'
+            $script:FooterText = '#FF475569'
+            $script:FrameBg = '#FFE9ECF3'
+            $script:EdgeFailed = '#290F172A'
+            $script:EdgeChoice = '#290F172A'
+            $script:ShadowOpacity = 0.16
         }
         default {
             $script:ThemeName = 'dark'
-            $script:CardTop = '#F8212530'
-            $script:CardBottom = '#F8181B24'
-            $script:CardEdge = '#2BFFFFFF'
-            $script:CardEdgeHover = '#5CFFFFFF'
-            $script:TextPrimary = '#FFFFFFFF'
-            $script:TextBody = '#F0FFFFFF'
-            $script:TextMuted = '#8AFFFFFF'
-            $script:TextFaint = '#5CFFFFFF'
-            $script:TextGhost = '#4DFFFFFF'
-            $script:RuleColor = '#1FFFFFFF'
-            $script:VerdictText = '#DCFFFFFF'
-            $script:MoreText = '#75FFFFFF'
-            $script:FooterText = '#59FFFFFF'
-            $script:FrameBg = '#FF1F1F1F'
-            $script:ShadowOpacity = 0.42
+            $script:CardTop = '#F7212735'
+            $script:CardBottom = '#F7171C27'
+            $script:CardEdge = '#3DFFFFFF'
+            $script:CardEdgeHover = '#66FFFFFF'
+            $script:BadgeBg = '#1FFFFFFF'
+            $script:BadgeEdge = '#26FFFFFF'
+            $script:TrackColor = '#26FFFFFF'
+            $script:TextPrimary = '#FFF5F7FB'
+            $script:TextBody = '#FFF4F6FA'
+            $script:TextProject = '#FFE8EDF7'
+            $script:TextTask = '#FFC9D2E2'
+            $script:TextRowTitle = '#FFCFD8E6'
+            $script:TextMuted = '#FF9BA6B8'
+            $script:TextFaint = '#FFA5B0C2'
+            $script:TextGhost = '#FF8E9AAE'
+            $script:RuleColor = '#1AFFFFFF'
+            $script:VerdictText = '#FFF4F6FA'
+            $script:MoreText = '#FF9BA6B8'
+            $script:FooterText = '#FF9BA6B8'
+            $script:FrameBg = '#FF222734'
+            $script:EdgeFailed = '#3DFFFFFF'
+            $script:EdgeChoice = '#3DFFFFFF'
+            $script:ShadowOpacity = 0.5
         }
     }
 }
-
 # "auto" means: follow the Windows setting for app surfaces
 # (Settings > Personalization > Colors > Choose your default app mode).
 # Anything unreadable falls back to dark, which is what the card shipped with.
@@ -742,6 +777,12 @@ function Start-CardSound {
     }
 }
 
+function Get-SoundKey {
+    param($S)
+    if ($null -eq $S) { return "none" }
+    return ([string]$S.Enabled + "|" + [string]$S.Source + "|" + [string]$S.File + "|" + [string]$S.Voice + "|" + [string]$S.Rate + "|" + [string]$S.Volume + "|" + [string]$S.Text + "|" + [string]$S.PresetVoice + "|" + [string]$S.NeuralFile)
+}
+
 function Update-CardInPlace {
     param($Payload, $Window, [int]$KeepWidth = 0)
     if ($null -eq $Window -or $null -eq $Payload) { return }
@@ -755,8 +796,10 @@ function Update-CardInPlace {
     # The rebuild carries new sound settings too: stop whatever is still talking, take
     # the new payload's voice config, and speak again. This is what makes the settings
     # page's preview card a "listen to it" button.
-    try { Stop-CardSound } catch { }
-    $script:Sound = Resolve-Sound $Payload.sound
+	$prevSoundKey = Get-SoundKey $script:Sound
+	try { Stop-CardSound } catch { }
+	$script:Sound = Resolve-Sound $Payload.sound
+	$nextSoundKey = Get-SoundKey $script:Sound
     # The type is laid out for this width; every other width is a ratio of it.
     $script:scaleBase = [double]$size.Width
     $next.Width = [double]::NaN
@@ -767,12 +810,42 @@ function Update-CardInPlace {
     $script:card = $next
     $Window.Content = $next
     # MinHeight was raised for the old content when the window was created: drop the floor
-    try { $Window.MinHeight = 90 } catch { }
+$oldRect = $null
+try {
+    $h0 = (New-Object System.Windows.Interop.WindowInteropHelper $Window).Handle
+    $or = New-Object "Native.Win+RECT"
+    if ([Native.Win]::GetWindowRect($h0, [ref]$or)) { $oldRect = @($or.Left, $or.Top, $or.Right, $or.Bottom) }
+} catch { }
+try { $Window.MinHeight = 90 } catch { }
     try { $Window.Width = [double]$size.Width } catch { }
     try { $Window.Height = [double]$size.Height } catch { }
     try { Update-CardScale -Window $Window -Card $next } catch { }
-    try { $Window.UpdateLayout() } catch { }
-    try { Start-CardSound } catch { }
+	try { $Window.UpdateLayout() } catch { }
+	# After an in-place resize keep the bottom edge pinned (for lower-half cards) and clamp inside the work area.
+	try {
+		if ($null -ne $oldRect) {
+			$handle2 = (New-Object System.Windows.Interop.WindowInteropHelper $Window).Handle
+			$nr = New-Object "Native.Win+RECT"
+			if ([Native.Win]::GetWindowRect($handle2, [ref]$nr)) {
+				$wPx = $nr.Right - $nr.Left
+				$hPx = $nr.Bottom - $nr.Top
+				$newLeft = [int]$oldRect[0]
+				$newTop = [int]$oldRect[1]
+				$oldBottom = [int]$oldRect[3]
+				$midY = [int][Math]::Round(($script:targetArea[1] + $script:targetArea[3]) / 2)
+				if ($oldBottom -gt $midY) { $newTop = $oldBottom - $hPx }
+				if ($newTop -lt $script:targetArea[1]) { $newTop = $script:targetArea[1] }
+				if ($newTop -gt ($script:targetArea[3] - $hPx + $script:padPx)) { $newTop = $script:targetArea[3] - $hPx + $script:padPx }
+				if ($newLeft -lt $script:targetArea[0]) { $newLeft = $script:targetArea[0] }
+				if ($newLeft -gt ($script:targetArea[2] - $wPx + $script:padPx)) { $newLeft = $script:targetArea[2] - $wPx + $script:padPx }
+				[void][Native.Win]::SetWindowPos($handle2, [IntPtr]::Zero, $newLeft, $newTop, 0, 0, (0x0001 -bor 0x0004 -bor 0x0010))
+			}
+		}
+	} catch { }
+	# Re-speak only when voice/sound settings changed; pure visual edits must stay silent.
+	if ($nextSoundKey -ne $prevSoundKey) {
+		try { Start-CardSound } catch { }
+	}
 }
 
 function Update-CardScale {
@@ -791,6 +864,62 @@ function Update-CardScale {
     if ($needed -gt 0) { $Window.MinHeight = [Math]::Max(90, $needed) }
 }
 
+function Reset-DwellClock {
+    $total = [double][Math]::Max(1, $StaySeconds)
+    $script:dwellTotal = $total
+    $script:dwellUntil = [DateTime]::UtcNow.AddSeconds($total)
+}
+
+function Update-DwellVisual {
+    if ($null -eq $script:dwellBar -or $null -eq $script:dwellTrack) { return }
+    if ($script:dwellTrack.Visibility -ne 'Visible') { return }
+    $remain = ($script:dwellUntil - [DateTime]::UtcNow).TotalSeconds
+    if ($remain -lt 0) { $remain = 0 }
+    $frac = $remain / [double]$script:dwellTotal
+    if ($frac -gt 1) { $frac = 1 }
+    $trackWidth = [double]$script:dwellTrack.ActualWidth
+    if ($trackWidth -gt 0) { $script:dwellBar.Width = [Math]::Max(0, $trackWidth * $frac) }
+    if ($null -ne $script:countdownText) { $script:countdownText.Text = ([string][int][Math]::Ceiling($remain) + 's') }
+}
+
+function New-VectorIcon {
+    param([string]$Name, [string]$Color, [double]$Size = 14, [double]$Stroke = 2)
+    $geo = [string]$script:IconGeos[$Name]
+    if ([string]::IsNullOrWhiteSpace($geo)) { $geo = $script:IconGeos.check }
+    $path = New-Object System.Windows.Shapes.Path
+    $path.Data = [System.Windows.Media.Geometry]::Parse($geo)
+    $path.Stretch = [System.Windows.Media.Stretch]::Uniform
+    $path.Width = $Size
+    $path.Height = $Size
+    $path.Stroke = New-Brush $Color
+    $path.StrokeThickness = $Stroke
+    $path.StrokeStartLineCap = [System.Windows.Media.PenLineCap]::Round
+    $path.StrokeEndLineCap = [System.Windows.Media.PenLineCap]::Round
+    $path.StrokeLineJoin = [System.Windows.Media.PenLineJoin]::Round
+    return $path
+}
+
+# Re-wrap a #RRGGBB colour with a new alpha channel so tint plates follow accentColor.
+function Get-AlphaColor {
+    param([string]$Color, [string]$Alpha)
+    $hex = ($Color -replace '#', '').ToUpperInvariant()
+    if ($hex.Length -eq 8) { $hex = $hex.Substring(2) }
+    if ($hex.Length -ne 6) { $hex = 'F59E0B' }
+    return ('#' + $Alpha + $hex)
+}
+
+function Get-TagInk {
+    param([string]$Kind)
+    $dark = ($script:ThemeName -ne 'light')
+    if ($Kind -eq 'failed') { if ($dark) { return '#FDA4AF' } else { return '#B91C1C' } }
+    if ($Kind -eq 'needs_choice') { if ($dark) { return '#FCD34D' } else { return '#92400E' } }
+    if ($dark) { return '#6EE7B7' } else { return '#065F46' }
+}
+
+function Get-StatusInk {
+    param([string]$Kind)
+    return (Get-TagInk $Kind)
+}
 function New-VerticalGradient {
     param([string]$Top, [string]$Bottom)
     $brush = New-Object System.Windows.Media.LinearGradientBrush
@@ -804,149 +933,134 @@ function New-VerticalGradient {
     return $brush
 }
 
-function New-Badge {
-    param([string]$Accent, [string]$Glyph)
-    # A soft tinted disc instead of a solid accent blob: the glyph keeps the
-    # accent colour, so the card carries less visual weight.
-    $disc = New-Object System.Windows.Controls.Border
-    $disc.Width = 22
-    $disc.Height = 22
-    $disc.CornerRadius = New-Object System.Windows.CornerRadius 11
-    $disc.Background = New-Brush ('#2E' + $Accent.Substring(1))
-    $disc.VerticalAlignment = 'Center'
-    $disc.Margin = New-Object System.Windows.Thickness 0,0,10,0
-    $disc.SnapsToDevicePixels = $true
 
-    $glyphText = $null
-    if ($Glyph -eq ([string][char]0x2713) -or $Glyph -eq ([string][char]0x2714)) {
-        # Check mark from the icon font keeps the same optical weight as the
-        # punctuation glyphs used by the other two states.
-        $glyphText = New-Text -Text ([string][char]0xE73E) -Size 11 -Color $Accent -Weight 'Normal'
-        $glyphText.FontFamily = New-Object System.Windows.Media.FontFamily $script:IconFont
-    } else {
-        $glyphText = New-Text -Text $Glyph -Size 13 -Color $Accent -Weight 'Bold'
-    }
-    $glyphText.HorizontalAlignment = 'Center'
-    $glyphText.TextAlignment = 'Center'
-    $glyphText.Margin = New-Object System.Windows.Thickness 0,0,0,1
-    $disc.Child = $glyphText
-    return $disc
+
+function New-Badge {
+    param([string]$Accent, [string]$Kind = "completed", [string]$IconName = "")
+    $tile = New-Object System.Windows.Controls.Border
+    $tile.Width = 34
+    $tile.Height = 34
+    $tile.CornerRadius = New-Object System.Windows.CornerRadius 10
+    $tile.Background = New-Brush (Get-AlphaColor $Accent "24")
+    $tile.BorderBrush = New-Brush (Get-AlphaColor $Accent "3D")
+    $tile.BorderThickness = New-Object System.Windows.Thickness 1
+    $tile.SnapsToDevicePixels = $true
+    if ([string]::IsNullOrWhiteSpace($IconName)) {
+        $iconName = "check"
+        if ($Kind -eq "failed") { $iconName = "fail" }
+        elseif ($Kind -eq "needs_choice") { $iconName = "choice" }
+    } else { $iconName = $IconName }
+    $iconColor = Get-TagInk $Kind
+    $vec = New-VectorIcon -Name $iconName -Color $iconColor -Size 18 -Stroke 2
+    $vb = New-Object System.Windows.Controls.Viewbox
+    $vb.Width = 19
+    $vb.Height = 19
+    $vb.Child = $vec
+    $tile.Child = $vb
+    return $tile
 }
 
 function New-CountPill {
     param([int]$Count, [string]$Accent)
     $pill = New-Object System.Windows.Controls.Border
-    $pill.Height = 17
-    $pill.CornerRadius = New-Object System.Windows.CornerRadius 8.5
-    $pill.Background = New-Brush ('#24' + $Accent.Substring(1))
-    $pill.BorderBrush = New-Brush ('#38' + $Accent.Substring(1))
-    $pill.BorderThickness = New-Object System.Windows.Thickness 1
-    $pill.Padding = New-Object System.Windows.Thickness 7,0,7,0
+    $pill.CornerRadius = New-Object System.Windows.CornerRadius 9
+    $pill.Background = New-Brush $script:BadgeBg
+    $pill.Padding = New-Object System.Windows.Thickness 6,1,6,1
     $pill.Margin = New-Object System.Windows.Thickness 8,0,0,0
     $pill.VerticalAlignment = 'Center'
-    $pill.SnapsToDevicePixels = $true
-    $pill.Child = (New-Text -Text ([string]$Count) -Size (Get-FontSize 'status' 10) -Color (Get-FontColor 'status' $Accent) -Weight (Get-FontWeight 'status' 'SemiBold'))
+    $pillText = New-Text -Text ([string]$Count) -Size (Get-FontSize 'status' 10) -Color (Get-FontColor 'status' $script:TextBody) -Weight (Get-FontWeight 'status' 'SemiBold')
+    $pill.Child = $pillText
     return $pill
 }
 
 function New-ItemRow {
-    param($Item)
-    $accent = Get-KindAccent ([string]$Item.kind)
+    param($Item, [int]$Index = 0, [bool]$ShowStatus = $true)
+    $rowAccent = Get-KindAccent ([string]$Item.kind)
+    $chipInk = Get-TagInk ([string]$Item.kind)
+    $rp = New-Object System.Windows.Controls.Border
+    $rp.Padding = New-Object System.Windows.Thickness 0,0,0,10
+    if ($Index -gt 0) {
+        $rp.Margin = New-Object System.Windows.Thickness 0,10,0,0
+        $rp.BorderBrush = New-Brush $script:RuleColor
+        $rp.BorderThickness = New-Object System.Windows.Thickness 0,1,0,0
+    }
     $row = New-Object System.Windows.Controls.Grid
-    $row.Margin = New-Object System.Windows.Thickness 0,10,0,0
-    $colDot = New-Object System.Windows.Controls.ColumnDefinition
-    $colDot.Width = [System.Windows.GridLength]::Auto
-    $colText = New-Object System.Windows.Controls.ColumnDefinition
-    $colText.Width = [System.Windows.GridLength]::new(1, [System.Windows.GridUnitType]::Star)
-    $colTime = New-Object System.Windows.Controls.ColumnDefinition
-    $colTime.Width = [System.Windows.GridLength]::Auto
-    [void]$row.ColumnDefinitions.Add($colDot)
-    [void]$row.ColumnDefinitions.Add($colText)
-    [void]$row.ColumnDefinitions.Add($colTime)
-
-    $dot = New-Object System.Windows.Shapes.Ellipse
-    $dot.Width = 6
-    $dot.Height = 6
-    $dot.Fill = New-Brush $accent
-    $dot.VerticalAlignment = 'Top'
-    $dot.Margin = New-Object System.Windows.Thickness 1,6,9,0
-    [System.Windows.Controls.Grid]::SetColumn($dot, 0)
-    [void]$row.Children.Add($dot)
+    $colL = New-Object System.Windows.Controls.ColumnDefinition; $colL.Width = [System.Windows.GridLength]::new(1, [System.Windows.GridUnitType]::Star)
+    $colR = New-Object System.Windows.Controls.ColumnDefinition; $colR.Width = [System.Windows.GridLength]::Auto
+    [void]$row.ColumnDefinitions.Add($colL)
+    [void]$row.ColumnDefinitions.Add($colR)
 
     $stack = New-Object System.Windows.Controls.StackPanel
-    [System.Windows.Controls.Grid]::SetColumn($stack, 1)
+    $line1 = New-Object System.Windows.Controls.Grid
+    $cDot = New-Object System.Windows.Controls.ColumnDefinition; $cDot.Width = [System.Windows.GridLength]::Auto
+    $cPr = New-Object System.Windows.Controls.ColumnDefinition; $cPr.Width = [System.Windows.GridLength]::new(1, [System.Windows.GridUnitType]::Star)
+    [void]$line1.ColumnDefinitions.Add($cDot)
+    [void]$line1.ColumnDefinitions.Add($cPr)
+    $dotBox = New-Object System.Windows.Controls.Border
+    $dotBox.Width = 13
+    $dotBox.Padding = New-Object System.Windows.Thickness 0,4,7,0
+    $dotBox.VerticalAlignment = 'Top'
+    $dot = New-Object System.Windows.Shapes.Ellipse
+    $dot.Width = 6; $dot.Height = 6
+    $dot.Fill = New-Brush $rowAccent
+    $dotBox.Child = $dot
+    [System.Windows.Controls.Grid]::SetColumn($dotBox, 0)
+    [void]$line1.Children.Add($dotBox)
+    $rowProject = [string]$Item.rowProject
+    $projectLabel = New-Text -Text $rowProject -Size (Get-FontSize 'project' 12.5) -Color (Get-FontColor 'project' $script:TextProject) -Weight (Get-FontWeight 'project' 'SemiBold')
+    $projectLabel.TextTrimming = 'CharacterEllipsis'
+    $projectLabel.TextWrapping = 'NoWrap'
+    [System.Windows.Controls.Grid]::SetColumn($projectLabel, 1)
+    [void]$line1.Children.Add($projectLabel)
+    [void]$stack.Children.Add($line1)
 
     $suffix = ''
     if ([int]$Item.count -gt 1) { $suffix = "  x$([int]$Item.count)" }
-    # Reading ladder, largest type first: the project folder says "where", the
-    # task name says "what ran", and the detail underneath is the reported
-    # problem. A glance at the card has to answer "where" first, so the project
-    # owns the biggest line of the row. No leading glyph here either: the name
-    # leads on size alone, and the 16px the icon took is now text width.
-    $rowProject = [string]$Item.rowProject
-    if (-not [string]::IsNullOrWhiteSpace($rowProject)) {
-        $projectLabel = New-Text -Text $rowProject -Size (Get-FontSize 'project' 15) -Color (Get-FontColor 'project' $script:TextPrimary) -Weight (Get-FontWeight 'project' 'SemiBold')
-        $projectLabel.TextTrimming = 'CharacterEllipsis'
-        $projectLabel.TextWrapping = 'NoWrap'
-        $projectLabel.HorizontalAlignment = 'Left'
-        [void]$stack.Children.Add($projectLabel)
-    }
-
-    $title = New-Text -Text ("$($Item.title)$suffix") -Size (Get-FontSize 'task' 12.5) -Color (Get-FontColor 'task' $script:TextBody) -Weight (Get-FontWeight 'task' 'Normal')
+    $title = New-Text -Text ("$($Item.title)$suffix") -Size (Get-FontSize 'task' 12) -Color (Get-FontColor 'task' $script:TextRowTitle) -Weight (Get-FontWeight 'task' 'Normal')
+    $title.TextWrapping = 'Wrap'
     $title.TextTrimming = 'CharacterEllipsis'
-    $title.TextWrapping = 'NoWrap'
-    $title.HorizontalAlignment = 'Left'
-    if (-not [string]::IsNullOrWhiteSpace($rowProject)) {
-        $title.Margin = New-Object System.Windows.Thickness 0,2,0,0
-    }
+    $title.LineHeight = 17
+    $title.MaxHeight = 34
+    $title.Margin = New-Object System.Windows.Thickness 13,2,0,0
     [void]$stack.Children.Add($title)
 
-    # The reported problem is the smallest rung of the ladder on purpose: you
-    # read it only after the project and the task told you whether you care.
-    # The wrapping TextBlock needs a constrained width, which the vertical stack
-    # already passes down (infinite height, finite width).
     $metaText = [string]$Item.detail
     if (-not [string]::IsNullOrWhiteSpace($metaText)) {
-        $detail = New-Text -Text $metaText -Size (Get-FontSize 'reason' 10.5) -Color (Get-FontColor 'reason' $script:TextMuted) -Weight (Get-FontWeight 'reason' 'Normal')
+        $detail = New-Text -Text $metaText -Size (Get-FontSize 'reason' 11) -Color (Get-FontColor 'reason' $script:TextMuted) -Weight (Get-FontWeight 'reason' 'Normal')
         $detail.TextWrapping = 'Wrap'
         $detail.LineHeight = 15
-        $detail.LineStackingStrategy = 'BlockLineHeight'
-        # Fold at six lines: a very long error on a narrow card would
-        # otherwise make the card taller than the screen. 90 = 6 * LineHeight,
-        # so the cut lands on a line boundary instead of slicing a glyph.
-        $detail.MaxHeight = 90
-        $detail.VerticalAlignment = 'Top'
-        $detail.Margin = New-Object System.Windows.Thickness 0,3,0,0
+        $detail.MaxHeight = 45
+        $detail.Margin = New-Object System.Windows.Thickness 13,3,0,0
         [void]$stack.Children.Add($detail)
     }
+    [System.Windows.Controls.Grid]::SetColumn($stack, 0)
     [void]$row.Children.Add($stack)
 
-    # The kind word is spelled out next to the timestamp, in the same accent as
-    # the dot: a 6 px dot alone is a weak cue when four notices are stacked.
-    # Stacked, not side by side: on a 260 px card "pending 21:19" in one line is
-    # wide enough to squeeze the task name into the card edge.
-    $timeBox = New-Object System.Windows.Controls.StackPanel
-    $timeBox.Orientation = 'Vertical'
-    $timeBox.VerticalAlignment = 'Top'
-    $timeBox.HorizontalAlignment = 'Right'
-    $timeBox.Margin = New-Object System.Windows.Thickness 10,1,0,0
+    $rightStack = New-Object System.Windows.Controls.StackPanel
+    $rightStack.HorizontalAlignment = 'Right'
+    $rightStack.VerticalAlignment = 'Top'
+    $rightStack.Margin = New-Object System.Windows.Thickness 10,0,0,0
     $kindWord = [string]$Item.rowKind
-    if (-not [string]::IsNullOrWhiteSpace($kindWord)) {
-        $kindText = New-Text -Text $kindWord -Size (Get-FontSize 'status' 9.5) -Color (Get-FontColor 'status' $accent) -Weight (Get-FontWeight 'status' 'Normal')
-        $kindText.HorizontalAlignment = 'Right'
-        [void]$timeBox.Children.Add($kindText)
+    if ($ShowStatus -and -not [string]::IsNullOrWhiteSpace($kindWord)) {
+        $chip = New-Object System.Windows.Controls.Border
+        $chip.CornerRadius = New-Object System.Windows.CornerRadius 4
+        $chip.Background = New-Brush (Get-AlphaColor $rowAccent "22")
+        $chip.Padding = New-Object System.Windows.Thickness 5,1,5,1
+        $chip.HorizontalAlignment = 'Right'
+        $chipText = New-Text -Text $kindWord -Size (Get-FontSize 'status' 10) -Color (Get-FontColor 'status' $chipInk) -Weight (Get-FontWeight 'status' 'SemiBold')
+        $chip.Child = $chipText
+        [void]$rightStack.Children.Add($chip)
     }
-    $time = New-Text -Text ([string]$Item.at) -Size (Get-FontSize 'time' 10) -Color (Get-FontColor 'time' $script:TextGhost) -Weight (Get-FontWeight 'time' 'Normal')
+    $time = New-Text -Text ([string]$Item.at) -Size (Get-FontSize 'time' 10.5) -Color (Get-FontColor 'time' $script:TextGhost) -Weight (Get-FontWeight 'time' 'Normal')
     $time.HorizontalAlignment = 'Right'
-    $time.Margin = New-Object System.Windows.Thickness 0,1,0,0
-    [void]$timeBox.Children.Add($time)
-    [System.Windows.Controls.Grid]::SetColumn($timeBox, 2)
-    [void]$row.Children.Add($timeBox)
-    return $row
+    $time.Margin = New-Object System.Windows.Thickness 0,4,0,0
+    [void]$rightStack.Children.Add($time)
+    [System.Windows.Controls.Grid]::SetColumn($rightStack, 1)
+    [void]$row.Children.Add($rightStack)
+    $rp.Child = $row
+    return $rp
 }
 
-# Which parts of the card the user asked to see. Missing flag means visible, so a
-# payload from an older host keeps drawing the whole card.
 function Test-PartVisible {
     param($Payload, [string]$Name)
     if ($null -eq $Payload) { return $true }
@@ -956,197 +1070,240 @@ function Test-PartVisible {
     return [bool]$flag
 }
 
-# Fills a card's body (the StackPanel to the right of the accent strip). Split out of
-# New-Card so a resident preview card can rebuild its own content in place: restarting
-# the whole PowerShell + WPF process costs ~900ms, which read as "the settings page is
-# laggy" every time a block was toggled.
 function Fill-CardBody {
-    param($Payload, [string]$Accent, $Body)
+    param($Payload, [string]$Accent, $Body, [double]$InnerWidth = 346)
     $items = @($Payload.items | Where-Object { $null -ne $_ })
+    $isMulti = ($items.Count -gt 0)
     $firstCarrier = $null
     $header = New-Object System.Windows.Controls.Grid
-    $colHead = New-Object System.Windows.Controls.ColumnDefinition
-    $colHead.Width = [System.Windows.GridLength]::new(1, [System.Windows.GridUnitType]::Star)
-    $colHeadTime = New-Object System.Windows.Controls.ColumnDefinition
-    $colHeadTime.Width = [System.Windows.GridLength]::Auto
-    [void]$header.ColumnDefinitions.Add($colHead)
+    $colBadge = New-Object System.Windows.Controls.ColumnDefinition; $colBadge.Width = [System.Windows.GridLength]::Auto
+    $colLabel = New-Object System.Windows.Controls.ColumnDefinition; $colLabel.Width = [System.Windows.GridLength]::new(1, [System.Windows.GridUnitType]::Star)
+    $colHeadTime = New-Object System.Windows.Controls.ColumnDefinition; $colHeadTime.Width = [System.Windows.GridLength]::Auto
+    [void]$header.ColumnDefinitions.Add($colBadge)
+    [void]$header.ColumnDefinitions.Add($colLabel)
     [void]$header.ColumnDefinitions.Add($colHeadTime)
 
-    # Badge + label + count pill as a grid: the label owns the star column so a
-    # narrow card trims it instead of shoving the timestamp off the edge.
-    $titleLine = New-Object System.Windows.Controls.Grid
-    $colBadge = New-Object System.Windows.Controls.ColumnDefinition
-    $colBadge.Width = [System.Windows.GridLength]::Auto
-    $colLabel = New-Object System.Windows.Controls.ColumnDefinition
-    $colLabel.Width = [System.Windows.GridLength]::new(1, [System.Windows.GridUnitType]::Star)
-    $colPill = New-Object System.Windows.Controls.ColumnDefinition
-    $colPill.Width = [System.Windows.GridLength]::Auto
-    [void]$titleLine.ColumnDefinitions.Add($colBadge)
-    [void]$titleLine.ColumnDefinitions.Add($colLabel)
-    [void]$titleLine.ColumnDefinitions.Add($colPill)
-    $badge = New-Badge -Accent $accent -Glyph ([string]$Payload.glyph)
-    $badge.VerticalAlignment = 'Center'
+    $badgeIcon = ''
+    if (-not $isMulti -and ([string]$Payload.kind) -eq "needs_choice") { $badgeIcon = "ask" }
+    $badge = New-Badge -Accent $Accent -Kind ([string]$Payload.kind) -IconName $badgeIcon
+    $badge.VerticalAlignment = "Center"
+    $tSz = [double](Get-FontSize 'title' 13.5)
+    $bScale = $tSz / 13.5
+    if ($bScale -lt 0.85) { $bScale = 0.85 }
+    if ($bScale -gt 1.8) { $bScale = 1.8 }
+    if ($bScale -ne 1) {
+        $badge.Width = [Math]::Round(34 * $bScale, 1)
+        $badge.Height = [Math]::Round(34 * $bScale, 1)
+    }
     [System.Windows.Controls.Grid]::SetColumn($badge, 0)
-    [void]$titleLine.Children.Add($badge)
-    $labelText = New-Text -Text ([string]$Payload.label) -Size (Get-FontSize 'title' 14) -Color (Get-FontColor 'title' $script:TextPrimary) -Weight (Get-FontWeight 'title' 'SemiBold')
+    [void]$header.Children.Add($badge)
+
+    $headTextStack = New-Object System.Windows.Controls.StackPanel
+    $headTextStack.Orientation = 'Horizontal'
+    $headTextStack.VerticalAlignment = 'Center'
+    $headTextStack.Margin = New-Object System.Windows.Thickness 11,0,8,0
+    $labelText = New-Text -Text ([string]$Payload.label) -Size (Get-FontSize 'title' 13.5) -Color (Get-FontColor 'title' $script:TextPrimary) -Weight (Get-FontWeight 'title' 'SemiBold')
     $labelText.TextTrimming = 'CharacterEllipsis'
     $labelText.TextWrapping = 'NoWrap'
     $labelText.VerticalAlignment = 'Center'
-    [System.Windows.Controls.Grid]::SetColumn($labelText, 1)
-    [void]$titleLine.Children.Add($labelText)
-    if ([int]$Payload.count -gt 1) {
-        $pill = New-CountPill -Count ([int]$Payload.count) -Accent $accent
-        $pill.VerticalAlignment = 'Center'
-        [System.Windows.Controls.Grid]::SetColumn($pill, 2)
-        [void]$titleLine.Children.Add($pill)
+    [void]$headTextStack.Children.Add($labelText)
+    if ([int]$Payload.count -ge 1) {
+        $pill = New-CountPill -Count ([int]$Payload.count) -Accent $Accent
+        [void]$headTextStack.Children.Add($pill)
     }
-    [System.Windows.Controls.Grid]::SetColumn($titleLine, 0)
-    [void]$header.Children.Add($titleLine)
+    [System.Windows.Controls.Grid]::SetColumn($headTextStack, 1)
+    [void]$header.Children.Add($headTextStack)
 
     $newest = ''
     if ($items.Count -gt 0) { $newest = [string]$items[0].at }
     if ([string]::IsNullOrWhiteSpace($newest)) { $newest = [string]$Payload.at }
+    $headRight = New-Object System.Windows.Controls.StackPanel
+    $headRight.Orientation = 'Horizontal'
+    $headRight.VerticalAlignment = 'Center'
     if (-not [string]::IsNullOrWhiteSpace($newest)) {
-        $headTime = New-Text -Text $newest -Size (Get-FontSize 'time' 10) -Color (Get-FontColor 'time' $script:TextFaint) -Weight (Get-FontWeight 'time' 'Normal')
+        $headTime = New-Text -Text $newest -Size (Get-FontSize 'time' 11) -Color (Get-FontColor 'time' $script:TextFaint) -Weight (Get-FontWeight 'time' 'Normal')
+        $headTime.Margin = New-Object System.Windows.Thickness 0,0,8,0
         $headTime.VerticalAlignment = 'Center'
-        $headTime.Margin = New-Object System.Windows.Thickness 8,0,0,0
-        [System.Windows.Controls.Grid]::SetColumn($headTime, 1)
-        [void]$header.Children.Add($headTime)
+        [void]$headRight.Children.Add($headTime)
     }
+    if (-not $Preview -and -not $script:clickThrough) {
+        $closeBtn = New-Object System.Windows.Controls.Border
+        $closeBtn.Width = 20; $closeBtn.Height = 20
+        $closeBtn.CornerRadius = New-Object System.Windows.CornerRadius 5
+        $closeBtn.Background = New-Brush "#00FFFFFF"
+        $closeBtn.Cursor = [System.Windows.Input.Cursors]::Arrow
+        $closeBtn.VerticalAlignment = 'Center'
+        $closeBtn.Margin = New-Object System.Windows.Thickness 0,0,-2,0
+        $closeBtn.Child = (New-VectorIcon -Name 'close' -Color $script:TextGhost -Size 14 -Stroke 2)
+        $closeBtn.Add_MouseEnter({ param($s, $e) try { $script:overClose = $true; $s.Background = New-Brush $script:BadgeBg } catch { } })
+        $closeBtn.Add_MouseLeave({ param($s, $e) try { $script:overClose = $false; $s.Background = New-Brush "#00FFFFFF" } catch { } })
+        [void]$headRight.Children.Add($closeBtn)
+    }
+    [System.Windows.Controls.Grid]::SetColumn($headRight, 2)
+    [void]$header.Children.Add($headRight)
     if (Test-PartVisible $Payload 'title') {
         if ($null -eq $firstCarrier) { $firstCarrier = $header }
         [void]$Body.Children.Add($header)
     }
 
-    # Reading order, top to bottom: WHERE (the project folder, biggest), then WHICH
-    # task, then why it stopped. You triage a reminder by project first: the folder
-    # name is what tells you from across the desk whether this one is even yours.
-    # No leading glyph: at 15.5px the name is already the loudest thing on the card,
-    # and an icon-font square in front of it just read as a box and stole width.
     $contextText = [string]$Payload.context
-    if ($items.Count -eq 0 -and -not [string]::IsNullOrWhiteSpace($contextText)) {
-        $contextLabel = New-Text -Text $contextText -Size (Get-FontSize 'project' 15.5) -Color (Get-FontColor 'project' $script:TextPrimary) -Weight (Get-FontWeight 'project' 'SemiBold')
+    if (-not $isMulti -and -not [string]::IsNullOrWhiteSpace($contextText)) {
+        $contextRow = New-Object System.Windows.Controls.Grid
+        $cx0 = New-Object System.Windows.Controls.ColumnDefinition; $cx0.Width = [System.Windows.GridLength]::Auto
+        $cx1 = New-Object System.Windows.Controls.ColumnDefinition; $cx1.Width = [System.Windows.GridLength]::new(1, [System.Windows.GridUnitType]::Star)
+        [void]$contextRow.ColumnDefinitions.Add($cx0)
+        [void]$contextRow.ColumnDefinitions.Add($cx1)
+        $folderBox = New-Object System.Windows.Controls.Border
+        $folderBox.Padding = New-Object System.Windows.Thickness 0,0,6,0
+        $folderBox.VerticalAlignment = 'Center'
+        $folderBox.Child = (New-VectorIcon -Name "folder" -Color $script:TextGhost -Size 14 -Stroke 2)
+        [System.Windows.Controls.Grid]::SetColumn($folderBox, 0)
+        [void]$contextRow.Children.Add($folderBox)
+        $contextLabel = New-Text -Text $contextText -Size (Get-FontSize 'project' 15.5) -Color (Get-FontColor 'project' $script:TextProject) -Weight (Get-FontWeight 'project' 'SemiBold')
         $contextLabel.TextTrimming = 'CharacterEllipsis'
         $contextLabel.TextWrapping = 'NoWrap'
-        $contextLabel.HorizontalAlignment = 'Left'
-        $contextLabel.Margin = New-Object System.Windows.Thickness 0,7,0,0
+        $contextLabel.VerticalAlignment = 'Center'
+        [System.Windows.Controls.Grid]::SetColumn($contextLabel, 1)
+        [void]$contextRow.Children.Add($contextLabel)
+        $contextRow.Margin = New-Object System.Windows.Thickness 0,15,0,0
         if (Test-PartVisible $Payload 'project') {
-            if ($null -eq $firstCarrier) { $firstCarrier = $contextLabel }
-            [void]$Body.Children.Add($contextLabel)
+            if ($null -eq $firstCarrier) { $firstCarrier = $contextRow }
+            [void]$Body.Children.Add($contextRow)
         }
     }
 
-    # One rung down: which task inside that project.
     $headlineText = [string]$Payload.headline
     if (-not [string]::IsNullOrWhiteSpace($headlineText)) {
-        $headlineBlock = New-Text -Text $headlineText -Size (Get-FontSize 'task' 12.5) -Color (Get-FontColor 'task' $script:TextBody) -Weight (Get-FontWeight 'task' 'Normal')
+        $headlineBlock = New-Text -Text $headlineText -Size (Get-FontSize 'task' 12.5) -Color (Get-FontColor 'task' $script:TextTask) -Weight (Get-FontWeight 'task' 'Medium')
         $headlineBlock.TextWrapping = 'Wrap'
         $headlineBlock.TextTrimming = 'CharacterEllipsis'
         $headlineBlock.LineHeight = 18
-        $headlineBlock.LineStackingStrategy = 'BlockLineHeight'
         $headlineBlock.MaxHeight = 54
         $headlineBlock.HorizontalAlignment = 'Left'
-        $headlineBlock.Margin = New-Object System.Windows.Thickness 0,2,0,0
+        $headlineBlock.Margin = New-Object System.Windows.Thickness 0,5,0,0
         if (Test-PartVisible $Payload 'task') {
             if ($null -eq $firstCarrier) { $firstCarrier = $headlineBlock }
             [void]$Body.Children.Add($headlineBlock)
         }
     }
 
-    # Third line, the smallest rung: what was reported. It is read only after the
-    # project and the task told you whether you care.
     $verdictKind = [string]$Payload.verdictKind
     $verdictText = [string]$Payload.verdictText
-    if (-not [string]::IsNullOrWhiteSpace($verdictKind) -or -not [string]::IsNullOrWhiteSpace($verdictText)) {
-        $verdictRow = New-Object System.Windows.Controls.Grid
-        $colVerdictLabel = New-Object System.Windows.Controls.ColumnDefinition
-        $colVerdictLabel.Width = [System.Windows.GridLength]::Auto
-        $colVerdictBody = New-Object System.Windows.Controls.ColumnDefinition
-        $colVerdictBody.Width = [System.Windows.GridLength]::new(1, [System.Windows.GridUnitType]::Star)
-        [void]$verdictRow.ColumnDefinitions.Add($colVerdictLabel)
-        [void]$verdictRow.ColumnDefinitions.Add($colVerdictBody)
-        if (-not [string]::IsNullOrWhiteSpace($verdictKind)) {
-            # Only add the full-width colon when a reason follows it: the completion
-            # word alone reads fine, with a colon and nothing after it it does not.
-            $verdictLabelText = $verdictKind
-            if (-not [string]::IsNullOrWhiteSpace($verdictText)) { $verdictLabelText = $verdictKind + [string][char]0xFF1A }
-            $verdictLabel = New-Text -Text $verdictLabelText -Size (Get-FontSize 'status' 10.5) -Color (Get-FontColor 'status' (Get-KindAccent ([string]$Payload.kind))) -Weight (Get-FontWeight 'status' 'SemiBold')
-            $verdictLabel.VerticalAlignment = 'Top'
-            [System.Windows.Controls.Grid]::SetColumn($verdictLabel, 0)
-            [void]$verdictRow.Children.Add($verdictLabel)
-        }
-        if (-not [string]::IsNullOrWhiteSpace($verdictText)) {
-            $verdictBody = New-Text -Text $verdictText -Size (Get-FontSize 'reason' 10.5) -Color (Get-FontColor 'reason' $script:VerdictText) -Weight (Get-FontWeight 'reason' 'Normal')
-            $verdictBody.TextWrapping = 'Wrap'
-            $verdictBody.TextTrimming = 'CharacterEllipsis'
-            $verdictBody.LineHeight = 15
-            $verdictBody.LineStackingStrategy = 'BlockLineHeight'
-            $verdictBody.MaxHeight = 45
-            $verdictBody.VerticalAlignment = 'Top'
-            [System.Windows.Controls.Grid]::SetColumn($verdictBody, 1)
-            [void]$verdictRow.Children.Add($verdictBody)
-        }
-        $verdictTint = [string]$Payload.headlineTint
-        if (-not (Test-PartVisible $Payload 'status')) {
-            # skipped: the user turned this part off
-        } elseif ([string]::IsNullOrWhiteSpace($verdictTint)) {
-            $verdictRow.Margin = New-Object System.Windows.Thickness 0,6,0,0
-            if ($null -eq $firstCarrier) { $firstCarrier = $verdictRow }
-            [void]$Body.Children.Add($verdictRow)
-            } else {
-            # Failure and pending decisions get a faint coloured plate so the reason
-            # reads as a status, not as more body copy.
-            $verdictFrame = New-Object System.Windows.Controls.Border
-            $verdictFrame.Background = New-Brush $verdictTint
-            $verdictFrame.CornerRadius = New-Object System.Windows.CornerRadius 6
-            $verdictFrame.Padding = New-Object System.Windows.Thickness 9,6,9,6
-            $verdictFrame.Margin = New-Object System.Windows.Thickness 0,8,0,0
-            $verdictFrame.SnapsToDevicePixels = $true
-            $verdictFrame.Child = $verdictRow
-            if ($null -eq $firstCarrier) { $firstCarrier = $verdictFrame }
-            [void]$Body.Children.Add($verdictFrame)
+    if (-not $isMulti -and (-not [string]::IsNullOrWhiteSpace($verdictKind) -or -not [string]::IsNullOrWhiteSpace($verdictText))) {
+        if (Test-PartVisible $Payload 'status') {
+            $plate = New-Object System.Windows.Controls.Border
+            $plate.CornerRadius = New-Object System.Windows.CornerRadius 9
+            $plateAlpha = "1F"; if ($script:ThemeName -eq 'light') { $plateAlpha = "14" }
+            $plate.Background = New-Brush (Get-AlphaColor $Accent $plateAlpha)
+            $plate.Margin = New-Object System.Windows.Thickness 0,12,0,0
+            $plate.Padding = New-Object System.Windows.Thickness 11,9,11,9
+            $pg = New-Object System.Windows.Controls.Grid
+            $pc0 = New-Object System.Windows.Controls.ColumnDefinition; $pc0.Width = [System.Windows.GridLength]::Auto
+            $pc1 = New-Object System.Windows.Controls.ColumnDefinition; $pc1.Width = [System.Windows.GridLength]::new(1, [System.Windows.GridUnitType]::Star)
+            [void]$pg.ColumnDefinitions.Add($pc0)
+            [void]$pg.ColumnDefinitions.Add($pc1)
+            if (-not [string]::IsNullOrWhiteSpace($verdictKind)) {
+                $tag = New-Object System.Windows.Controls.Border
+                $tag.CornerRadius = New-Object System.Windows.CornerRadius 5
+                $tagAlpha = "2E"; if ($script:ThemeName -eq 'light') { $tagAlpha = "1A" }
+                $tag.Background = New-Brush (Get-AlphaColor $Accent $tagAlpha)
+                $tag.Padding = New-Object System.Windows.Thickness 6,2,6,2
+                $tag.Margin = New-Object System.Windows.Thickness 0,1,8,0
+                $tag.VerticalAlignment = "Top"
+                $tagText = New-Text -Text $verdictKind -Size (Get-FontSize 'status' 10.5) -Color (Get-FontColor 'status' (Get-TagInk ([string]$Payload.kind))) -Weight (Get-FontWeight 'status' 'SemiBold')
+                $tag.Child = $tagText
+                [System.Windows.Controls.Grid]::SetColumn($tag, 0)
+                [void]$pg.Children.Add($tag)
+            }
+            $verdictFlow = New-Text -Text $verdictText -Size (Get-FontSize 'reason' 11.5) -Color (Get-FontColor 'reason' $script:VerdictText) -Weight (Get-FontWeight 'reason' 'Normal')
+            $verdictFlow.TextWrapping = 'Wrap'
+            $verdictFlow.LineHeight = 16
+            $verdictFlow.MaxHeight = 64
+            [System.Windows.Controls.Grid]::SetColumn($verdictFlow, 1)
+            [void]$pg.Children.Add($verdictFlow)
+            $plate.Child = $pg
+            if ($null -eq $firstCarrier) { $firstCarrier = $plate }
+            [void]$Body.Children.Add($plate)
         }
     }
 
-    # Which project / session this batch came from. A single-alert card already
-    # showed the project as its headline line above; a batch lists one project per
-    # row, so the shared line would only repeat it.
-
     if ($items.Count -gt 0 -and (Test-PartVisible $Payload 'items')) {
-        $itemsPanel = New-Object System.Windows.Controls.StackPanel
-        $divider = New-Object System.Windows.Controls.Border
-        $divider.Height = 1
-        $divider.Background = New-Brush $script:RuleColor
-        $divider.Margin = New-Object System.Windows.Thickness 0,11,0,1
-        [void]$itemsPanel.Children.Add($divider)
-        foreach ($item in $items) { [void]$itemsPanel.Children.Add((New-ItemRow $item)) }
-        # The list block is spaced by its own divider, so that is the carrier.
+        $divider = New-Object System.Windows.Controls.StackPanel
+        $divider.Margin = New-Object System.Windows.Thickness 0,13,0,0
+        for ($i = 0; $i -lt $items.Count; $i++) { [void]$divider.Children.Add((New-ItemRow -Item $items[$i] -Index $i -ShowStatus (Test-PartVisible $Payload 'status'))) }
         if ($null -eq $firstCarrier) { $firstCarrier = $divider }
-        [void]$Body.Children.Add($itemsPanel)
+        [void]$Body.Children.Add($divider)
     }
 
     $more = [string]$Payload.more
     if (-not [string]::IsNullOrWhiteSpace($more) -and (Test-PartVisible $Payload 'more')) {
-        $moreText = New-Text -Text $more -Size (Get-FontSize 'more' 10.5) -Color (Get-FontColor 'more' $script:MoreText) -Weight (Get-FontWeight 'more' 'Normal')
-        $moreText.Margin = New-Object System.Windows.Thickness 0,8,0,0
-        if ($null -eq $firstCarrier) { $firstCarrier = $moreText }
-        [void]$Body.Children.Add($moreText)
+        $moreRow = New-Object System.Windows.Controls.StackPanel
+        $moreRow.Margin = New-Object System.Windows.Thickness 0,4,0,0
+        $moreText = New-Text -Text $more -Size (Get-FontSize 'more' 11) -Color (Get-FontColor 'more' $script:MoreText) -Weight (Get-FontWeight 'more' 'Normal')
+        [void]$moreRow.Children.Add($moreText)
+        if ($null -eq $firstCarrier) { $firstCarrier = $moreRow }
+        [void]$Body.Children.Add($moreRow)
     }
 
     $footerText = [string]$Payload.footer
-    if (-not [string]::IsNullOrWhiteSpace($footerText) -and (Test-PartVisible $Payload 'footer')) {
-        $footer = New-Text -Text $footerText -Size (Get-FontSize 'footer' 10) -Color (Get-FontColor 'footer' $script:FooterText) -Weight (Get-FontWeight 'footer' 'Normal')
-        $footer.Margin = New-Object System.Windows.Thickness 0,12,0,0
+    $showFooterText = (-not [string]::IsNullOrWhiteSpace($footerText) -and (Test-PartVisible $Payload 'footer'))
+    $footer = New-Object System.Windows.Controls.Border
+    $footer.BorderBrush = New-Brush $script:RuleColor
+    $footer.BorderThickness = New-Object System.Windows.Thickness 0,1,0,0
+    $footer.Padding = New-Object System.Windows.Thickness 0,10,0,0
+    $footer.Margin = New-Object System.Windows.Thickness 0,13,0,0
+    $ft = New-Object System.Windows.Controls.Grid
+    $fc0 = New-Object System.Windows.Controls.ColumnDefinition; $fc0.Width = [System.Windows.GridLength]::new(1, [System.Windows.GridUnitType]::Star)
+    $fc1 = New-Object System.Windows.Controls.ColumnDefinition; $fc1.Width = [System.Windows.GridLength]::Auto
+    [void]$ft.ColumnDefinitions.Add($fc0)
+    [void]$ft.ColumnDefinitions.Add($fc1)
+    if ($showFooterText) {
+        $ftLeft = New-Object System.Windows.Controls.StackPanel
+        $ftLeft.Orientation = 'Horizontal'
+        $arrowBox = New-Object System.Windows.Controls.Border
+        $arrowBox.Padding = New-Object System.Windows.Thickness 0,0,6,0
+        $arrowBox.VerticalAlignment = 'Center'
+        $arrowBox.Child = (New-VectorIcon -Name "arrow" -Color $script:FooterText -Size 13 -Stroke 2)
+        [void]$ftLeft.Children.Add($arrowBox)
+        $footerLine = New-Text -Text $footerText -Size (Get-FontSize 'footer' 10.5) -Color (Get-FontColor 'footer' $script:FooterText) -Weight (Get-FontWeight 'footer' 'Normal')
+        $footerLine.TextWrapping = 'Wrap'
+        $footerLine.VerticalAlignment = 'Center'
+        [void]$ftLeft.Children.Add($footerLine)
+        [System.Windows.Controls.Grid]::SetColumn($ftLeft, 0)
+        [void]$ft.Children.Add($ftLeft)
+    }
+    $dwellTrack = New-Object System.Windows.Controls.Border
+    $dwellTrack.Width = 42
+    $dwellTrack.Height = 3
+    $dwellTrack.CornerRadius = New-Object System.Windows.CornerRadius 1.5
+    $dwellTrack.Background = New-Brush $script:TrackColor
+    $dwellTrack.VerticalAlignment = 'Center'
+    $dwellTrack.HorizontalAlignment = 'Right'
+    $dwellBar = New-Object System.Windows.Controls.Border
+    $dwellBar.Height = 3
+    $dwellBar.Width = 30
+    $dwellBar.HorizontalAlignment = 'Left'
+    $dwellBar.CornerRadius = New-Object System.Windows.CornerRadius 1.5
+    $dwellBar.Background = New-Brush $Accent
+    $dwellTrack.Child = $dwellBar
+    $script:dwellTrack = $dwellTrack
+    $script:dwellBar = $dwellBar
+    $script:countdownText = $null
+    if ($Preview) { $dwellTrack.Visibility = 'Collapsed' }
+    [System.Windows.Controls.Grid]::SetColumn($dwellTrack, 1)
+    [void]$ft.Children.Add($dwellTrack)
+    $footer.Child = $ft
+    if ($showFooterText) {
         if ($null -eq $firstCarrier) { $firstCarrier = $footer }
         [void]$Body.Children.Add($footer)
+    } else {
+        $dwellTrack.Visibility = 'Collapsed'
     }
 
-    # Zero the top edge of whichever block ended up first (see $firstCarrier above).
     if ($null -ne $firstCarrier) {
         $carrierMargin = $firstCarrier.Margin
         $firstCarrier.Margin = New-Object System.Windows.Thickness $carrierMargin.Left, 0, $carrierMargin.Right, $carrierMargin.Bottom
     }
-
 }
 
 function New-Card {
@@ -1154,7 +1311,6 @@ function New-Card {
     $accent = [string]$Payload.accent
     if ([string]::IsNullOrWhiteSpace($accent)) { $accent = Get-KindAccent ([string]$Payload.kind) }
     if (-not [string]::IsNullOrWhiteSpace([string]$Payload.accentColor)) { $accent = [string]$Payload.accentColor }
-
     $card = New-Object System.Windows.Controls.Border
     if ($Width -gt 0) {
         $card.Width = $Width
@@ -1165,8 +1321,6 @@ function New-Card {
     $card.CornerRadius = New-Object System.Windows.CornerRadius $script:CardRadius
     $card.Background = New-VerticalGradient -Top $script:CardTop -Bottom $script:CardBottom
     if (-not [string]::IsNullOrWhiteSpace([string]$Payload.cardColor)) { $card.Background = New-Brush ([string]$Payload.cardColor) }
-    # A failed batch tints the whole outline red, so the card reads as "something
-    # broke" from the corner of your eye before you parse a single word.
     $script:cardEdgeNow = $script:CardEdge
     $kindName = [string]$Payload.kind
     if ($kindName -eq 'failed') { $script:cardEdgeNow = $script:EdgeFailed }
@@ -1176,49 +1330,22 @@ function New-Card {
     $card.Margin = New-Object System.Windows.Thickness $script:ShadowPad
     $card.Cursor = [System.Windows.Input.Cursors]::Hand
     $card.SnapsToDevicePixels = $true
-
-    # Blur 14 with depth 3 reaches about 10 px, so the 12 px margin cannot
-    # clip the halo the way the previous 16 px blur did.
+    $card.UseLayoutRounding = $true
     $shadow = New-Object System.Windows.Media.Effects.DropShadowEffect
-    $shadow.BlurRadius = 14
-    $shadow.ShadowDepth = 3
+    $shadow.BlurRadius = 24
+    $shadow.ShadowDepth = 8
     $shadow.Direction = 270
     $shadow.Opacity = $script:ShadowOpacity
     $shadow.Color = [System.Windows.Media.Colors]::Black
     $card.Effect = $shadow
-
-    $outer = New-Object System.Windows.Controls.Grid
-    $colStrip = New-Object System.Windows.Controls.ColumnDefinition
-    $colStrip.Width = [System.Windows.GridLength]::Auto
-    $colBody = New-Object System.Windows.Controls.ColumnDefinition
-    $colBody.Width = [System.Windows.GridLength]::new(1, [System.Windows.GridUnitType]::Star)
-    [void]$outer.ColumnDefinitions.Add($colStrip)
-    [void]$outer.ColumnDefinitions.Add($colBody)
-
-    $strip = New-Object System.Windows.Controls.Border
-    $strip.Width = 3
-    $strip.Background = New-Brush $accent
-    $strip.CornerRadius = New-Object System.Windows.CornerRadius 1.5
-    $strip.Margin = New-Object System.Windows.Thickness 1,13,0,13
-    $strip.SnapsToDevicePixels = $true
-    [System.Windows.Controls.Grid]::SetColumn($strip, 0)
-    [void]$outer.Children.Add($strip)
-
     $body = New-Object System.Windows.Controls.StackPanel
-    $body.Margin = New-Object System.Windows.Thickness 16,14,16,14
-    [System.Windows.Controls.Grid]::SetColumn($body, 1)
-    # The body (including the "first block drops its top margin" rule) comes from Fill-CardBody.
-    Fill-CardBody -Payload $Payload -Accent $accent -Body $body
-
-    # The window can be dragged smaller than the content: keep every line
-    # reachable by scrolling instead of clipping it away.
-    # No scrollbar: the card grows with its content, so nothing is ever cut off.
-    [void]$outer.Children.Add($body)
-    $card.Child = $outer
-
+    $body.Margin = New-Object System.Windows.Thickness 20,17,18,14
+    $innerW = 346.0
+    if ($Width -gt 0) { $innerW = $Width - 38 }
+    Fill-CardBody -Payload $Payload -Accent $accent -Body $body -InnerWidth $innerW
+    $card.Child = $body
     return $card
 }
-
 # Which harness window does this card belong to? The Host that spawned us is itself an
 # app-named process that owns no window, and a user can run two instances side by side:
 # walking the real ancestor chain and keeping the outermost windowed match is the only
@@ -1559,7 +1686,7 @@ function Submit-FullscreenNotification {
         $toastXml = [Windows.Data.Xml.Dom.XmlDocument]::new()
         [void]$toastXml.LoadXml([string]$script:NotificationXml)
         $script:ToastMessage = [Windows.UI.Notifications.ToastNotification]::new($toastXml)
-        $script:ToastMessage.ExpirationTime = [DateTimeOffset]::UtcNow.AddSeconds(10)
+        $script:ToastMessage.ExpirationTime = [DateTimeOffset]::UtcNow.AddSeconds([double][Math]::Max(5, $StaySeconds))
         # Windows owns this UI surface. No WPF Window, injected input or foreground
         # activation is involved. The audio starts only after Show returns success.
         [void]$toastNotifier.Show($script:ToastMessage)
@@ -1871,21 +1998,26 @@ if ($null -ne $payload) {
     }
 
     if ($NotificationOnly) {
-        if ($SuppressWhenFullscreen) {
-            if (Invoke-FullscreenFallback $payload) { exit 1 }
-            Write-Status @{ type = 'notification'; status = 'unavailable'; reason = 'not-fullscreen' }
+        if ($payload.nativeNotice -eq $true -and -not $Preview) {
+            if (-not (Test-ForegroundIsDs)) {
+                try {
+                    if ($null -eq (Get-NotificationMarkup $payload)) { exit 2 }
+                    if (-not (Submit-FullscreenNotification -Kind ([string]$payload.kind))) { exit 2 }
+                } catch { exit 2 }
+                if ($payload.sound.enabled -eq $true) { Start-FullscreenSound -Payload $payload }
+                exit 0
+            }
+            # Foreground DSH with showWhenFocused on: nativeNoticeWhenBackground only
+            # replaces background alerts, so fall through to the normal card below.
+        } else {
+            if ($SuppressWhenFullscreen) {
+                if (Invoke-FullscreenFallback $payload) { exit 1 }
+                Write-Status @{ type = 'notification'; status = 'unavailable'; reason = 'not-fullscreen' }
+                exit 2
+            }
+            Write-Status @{ type = 'notification'; status = 'unavailable'; reason = 'fullscreen-check-disabled' }
             exit 2
         }
-        if ($payload.nativeNotice -eq $true -and -not $Preview -and -not (Test-ForegroundIsDs)) {
-            try {
-                if ($null -eq (Get-NotificationMarkup $payload)) { exit 2 }
-                if (-not (Submit-FullscreenNotification -Kind ([string]$payload.kind))) { exit 2 }
-            } catch { exit 2 }
-            if ($payload.sound.enabled -eq $true) { Start-FullscreenSound -Payload $payload }
-            exit 0
-        }
-        Write-Status @{ type = 'notification'; status = 'unavailable'; reason = 'fullscreen-check-disabled' }
-        exit 2
     }
     if ($SuppressWhenFullscreen) {
         if (Invoke-FullscreenFallback $payload) { exit 1 }
@@ -2109,6 +2241,9 @@ $script:configAnchor = 'bottom-right'
     # Preview cards are the exception to every timer below: they stay until the host
     # says otherwise, which is exactly what makes them usable as a size/position knob.
     $script:autoClose = -not $Preview
+    Reset-DwellClock
+    $script:overClose = $false
+    $script:cardHovered = $false
 
     Write-Trace 'window'
     $script:shownAt = [DateTime]::UtcNow
@@ -2117,14 +2252,19 @@ $script:configAnchor = 'bottom-right'
     $window.Opacity = 0
 
     $script:cardHover = {
+            $script:cardHovered = $true
             try { $script:card.BorderBrush = New-Brush $script:CardEdgeHover } catch { }
             # Looking at the card should not cost you the card: hovering restarts
             # the dwell instead of letting the original countdown run out mid-read.
             try {
-                if ($script:autoClose) { $timer.Stop(); $timer.Start() }
+                if ($script:autoClose) { $timer.Stop(); $timer.Start(); Reset-DwellClock }
             } catch { }
         }
-    $script:cardLeave = { try { $script:card.BorderBrush = New-Brush $script:cardEdgeNow } catch { } }
+    $script:cardLeave = {
+        $script:cardHovered = $false
+        try { $script:card.BorderBrush = New-Brush $script:cardEdgeNow } catch { }
+        try { if ($script:autoClose -and -not $script:pressActive -and -not $script:dragging) { $timer.Stop(); $timer.Start(); Reset-DwellClock } } catch { }
+    }
     [void]$card.Add_MouseEnter($script:cardHover)
     [void]$card.Add_MouseLeave($script:cardLeave)
 
@@ -2177,14 +2317,17 @@ $script:configAnchor = 'bottom-right'
                 if ($script:card.Cursor -ne $cursor) { $script:card.Cursor = $cursor }
                 # Only a press that actually travels becomes a drag. A plain click
                 # never enters the native move loop, so it never captures the mouse.
+                if ($script:pressActive -and [System.Windows.Input.Mouse]::LeftButton -ne 'Pressed') { $script:pressActive = $false; $script:dragging = $false }
                 if ($script:pressActive -and -not $script:dragging) {
                     if (([Math]::Abs($point.X - $script:pressX) + [Math]::Abs($point.Y - $script:pressY)) -gt 4) {
                         $script:dragging = $true
                         try { $window.DragMove() } catch { }
                         $script:placementDirty = $true
                         Save-CurrentPlacement
+                        $script:pressActive = $false
+                        $script:dragging = $false
                         try {
-                            if ($script:autoClose) { $timer.Stop(); $timer.Start() }
+                            if ($script:autoClose) { $timer.Stop(); $timer.Start(); Reset-DwellClock }
                         } catch { }
                     }
                 }
@@ -2199,6 +2342,11 @@ $script:configAnchor = 'bottom-right'
             try {
                 if (([DateTime]::UtcNow - $script:shownAt).TotalMilliseconds -lt $script:pressGrace) {
                     $eventArgs.Handled = $true
+                    return
+                }
+                if ($script:overClose) {
+                    $script:pressActive = $false
+                    $script:dragging = $false
                     return
                 }
                 $point = $eventArgs.GetPosition($window)
@@ -2223,7 +2371,7 @@ $script:configAnchor = 'bottom-right'
                 Save-CurrentPlacement -Sized -Base $script:configWidth
                 $script:pressActive = $false
                 try {
-                    if ($script:autoClose) { $timer.Stop(); $timer.Start() }
+                    if ($script:autoClose) { $timer.Stop(); $timer.Start(); Reset-DwellClock }
                 } catch { }
             } catch { }
         })
@@ -2247,6 +2395,14 @@ $script:configAnchor = 'bottom-right'
             try {
                 if ($Preview) { $script:pressActive = $false; return }
                 if ($script:clickThrough) { return }
+                if ($script:overClose) {
+                    $script:pressActive = $false
+                    $script:dragging = $false
+                    $script:overClose = $false
+                    $script:closeReason = 'dismissed'
+                    try { $window.Close() } catch { }
+                    return
+                }
                 if ($script:resizing) { $script:resizing = $false; return }
                 if ($script:dragging) { $script:dragging = $false; $script:pressActive = $false; return }
                 if (-not $script:pressActive) { return }
@@ -2281,12 +2437,22 @@ $script:configAnchor = 'bottom-right'
             # all, so a button held down somewhere else must not pin it either.
             if (-not $script:clickThrough -and [System.Windows.Input.Mouse]::LeftButton -eq 'Pressed') {
                 $timer.Start()
+                Reset-DwellClock
                 return
         }
+            if (-not $script:clickThrough -and $script:cardHovered) {
+                $timer.Start()
+                Reset-DwellClock
+                return
+            }
             $timer.Stop()
             $script:closeReason = 'timeout'
             try { $window.Close() } catch { }
         })
+
+    $script:dwellTimer = New-Object System.Windows.Threading.DispatcherTimer
+    $script:dwellTimer.Interval = [TimeSpan]::FromMilliseconds(100)
+    $script:dwellTimer.Add_Tick({ Update-DwellVisual })
 
     # Absolute lifetime cap. Whatever happens to the mouse, the card goes away.
     # Preview cards opt out: they are a knob, not a notice.
@@ -2301,6 +2467,7 @@ $script:configAnchor = 'bottom-right'
             try { $script:closeReason = 'watchdog' } catch { }
             try { $script:watchdog.Stop() } catch { }
             try { $timer.Stop() } catch { }
+            try { if ($null -ne $script:dwellTimer) { $script:dwellTimer.Stop() } } catch { }
             try { Stop-CardSound } catch { }
             try { $script:replacePoll.Stop() } catch { }
             try { if ($null -ne $script:stopPoll) { $script:stopPoll.Stop() } } catch { }
@@ -2363,20 +2530,27 @@ $script:configAnchor = 'bottom-right'
     if ($Preview -and -not [string]::IsNullOrWhiteSpace($PayloadFile)) {
         $script:payloadPath = $PayloadFile
         $script:payloadSeen = ''
+        $script:payloadFailCount = 0
         try { $script:payloadSeen = [System.IO.File]::ReadAllText($script:payloadPath, [System.Text.Encoding]::UTF8) } catch { }
         $script:payloadPoll = New-Object System.Windows.Threading.DispatcherTimer
         $script:payloadPoll.Interval = [TimeSpan]::FromMilliseconds(250)
         $script:payloadPoll.Add_Tick({
                 try {
-                    $text = [System.IO.File]::ReadAllText($script:payloadPath, [System.Text.Encoding]::UTF8)
-                    if ($text -eq $script:payloadSeen) { return }
-                    $script:payloadSeen = $text
-                    $next = $text | ConvertFrom-Json
-                    if ($null -ne $next) {
-                        Write-Trace 'inplace'
-                        Update-CardInPlace -Payload $next -Window $window
-                    }
-                } catch { Write-Trace ('inplace-failed ' + $_.Exception.Message) }
+					$text = [System.IO.File]::ReadAllText($script:payloadPath, [System.Text.Encoding]::UTF8)
+					if ($text -eq $script:payloadSeen) { return }
+					# Mark payloadSeen only after parse + redraw succeed, otherwise one bad payload is skipped forever.
+					$next = $text | ConvertFrom-Json
+					if ($null -ne $next -and -not ($next -is [System.Array])) {
+					Write-Trace 'inplace'
+					Update-CardInPlace -Payload $next -Window $window
+					}
+					$script:payloadSeen = $text
+					$script:payloadFailCount = 0
+					} catch {
+					$script:payloadFailCount = [int]$script:payloadFailCount + 1
+					if ($script:payloadFailCount -ge 4 -and $null -ne $text) { $script:payloadSeen = $text; $script:payloadFailCount = 0 }
+					Write-Trace ('inplace-failed ' + $_.Exception.Message)
+					}
             })
         try { $script:payloadPoll.Start() } catch { }
     }
@@ -2390,9 +2564,9 @@ $script:configAnchor = 'bottom-right'
             if (-not [bool]$script:cardReady) { return }
             # Widen/narrow reflows the text, so the card may need more height than
             # the window has. Lift MinHeight instead of clipping or scrolling.
-            try { Update-CardScale -Window $window -Card $card } catch { }
+            try { Update-CardScale -Window $window -Card $script:card } catch { }
             try {
-                if ($script:autoClose) { $timer.Stop(); $timer.Start() }
+                if ($script:autoClose) { $timer.Stop(); $timer.Start(); Reset-DwellClock }
             } catch { }
         })
 
@@ -2455,9 +2629,9 @@ $script:configAnchor = 'bottom-right'
                     # its content, so a tall one used to push its own header
                     # off the top of the screen where it could not be read.
                     if ($targetTop -lt $script:targetArea[1]) { $targetTop = $script:targetArea[1] }
-                    if ($targetTop -gt $script:targetArea[3]) { $targetTop = $script:targetArea[3] }
+                    if ($targetTop -gt ($script:targetArea[3] - $cardHeightPx + $script:padPx)) { $targetTop = $script:targetArea[3] - $cardHeightPx + $script:padPx }
                     if ($targetLeft -lt $script:targetArea[0]) { $targetLeft = $script:targetArea[0] }
-                    if ($targetLeft -gt $script:targetArea[2]) { $targetLeft = $script:targetArea[2] }
+                    if ($targetLeft -gt ($script:targetArea[2] - $cardWidthPx + $script:padPx)) { $targetLeft = $script:targetArea[2] - $cardWidthPx + $script:padPx }
                     $topmost = New-Object IntPtr -ArgumentList (-1)
                     [void][Native.Win]::SetWindowPos($handle, $topmost, $targetLeft, $targetTop, 0, 0, (0x0001 -bor 0x0010 -bor 0x0040))
                     $script:placementUsed = $useSavedSpot
@@ -2475,7 +2649,7 @@ $script:configAnchor = 'bottom-right'
                 $move.EasingFunction = $ease
                 $slide.BeginAnimation([System.Windows.Media.TranslateTransform]::YProperty, $move)
             } catch { }
-            if ($script:autoClose) { $timer.Start() }
+            if ($script:autoClose) { Reset-DwellClock; $timer.Start(); if ($null -ne $script:dwellTimer) { $script:dwellTimer.Start() } }; Update-DwellVisual
             # Resolve the owner once here so a click never pays the lookup cost, and so
             # the status line can prove which process the card would focus.
             [void](Resolve-OwnerWindow)
@@ -2493,6 +2667,7 @@ $script:configAnchor = 'bottom-right'
 
     $window.Add_Closed({
             try { $script:replacePoll.Stop() } catch { }
+            try { if ($null -ne $script:dwellTimer) { $script:dwellTimer.Stop() } } catch { }
             try { if ($null -ne $script:stopPoll) { $script:stopPoll.Stop() } } catch { }
             # A preview card is closed by the host, and the spot it ended at is the whole
             # point of the exercise: save before reporting so the next card can use it.
