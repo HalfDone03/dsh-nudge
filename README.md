@@ -445,10 +445,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\release.ps1 -Version
 
 ## 版本
 
-当前 **2.4.0**（2026-12-31）。逐条改动看 [CHANGELOG.md](CHANGELOG.md)，带说明的发布记录在 [Releases](https://github.com/HalfDone03/dsh-nudge/releases)。
+当前 **2.4.1**（2026-12-31）。逐条改动看 [CHANGELOG.md](CHANGELOG.md)，带说明的发布记录在 [Releases](https://github.com/HalfDone03/dsh-nudge/releases)。
 
 | 版本 | 日期 | 一句话 |
-| --- | --- | --- |
+| --- | --- | --- |
+| 2.4.1 | 2026-12-31 | 修复「准备拖动或缩放时，预留框和真实卡片对不上」 |
 | 2.4.0 | 2026-12-31 | 真卡后台原生通知断链修复、nudge 服务注册给兄弟插件、设置页补齐原生通知开关 |
 | 2.3.10 | 2026-12-12 | 安全加固：限制自定义弹窗脚本路径边界 |
 | 2.3.9 | 2026-12-12 | 优先使用自然音，网络慢时多等而不是降级 |
