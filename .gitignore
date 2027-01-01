@@ -12,3 +12,5 @@ Thumbs.db
 # 本地会话存档（从 dsh 投影缓存恢复出来的），不进版本库
 .dsh-recovered/
 
+# 本地计划模式草稿（每次任务覆盖，不入库）
+.plan-mode/
