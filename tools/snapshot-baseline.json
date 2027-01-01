@@ -1,64 +1,64 @@
 {
 	"note": "版式基线：宽高必须一致，像素计数允许 ±2%。改版式后跑 `node scripts/selftest.mjs --update-baseline` 重生成。",
-	"generatedAt": "2026-12-30T23:14:01.393Z",
+	"generatedAt": "2027-01-01T22:55:11.264Z",
 	"kinds": {
 		"completed": {
 			"width": 436,
-			"height": 230,
-			"distinct": 536,
-			"dark": 83057,
-			"text": 1131,
-			"accent": 0
+			"height": 161,
+			"distinct": 361,
+			"dark": 66751,
+			"text": 1108,
+			"accent": 28
 		},
 		"needs_choice": {
 			"width": 436,
-			"height": 277,
-			"distinct": 611,
-			"dark": 114133,
-			"text": 2049,
-			"accent": 20
+			"height": 296,
+			"distinct": 590,
+			"dark": 121348,
+			"text": 2164,
+			"accent": 48
 		},
 		"failed": {
 			"width": 436,
-			"height": 179,
-			"distinct": 545,
-			"dark": 72529,
-			"text": 2194,
-			"accent": 0
+			"height": 233,
+			"distinct": 552,
+			"dark": 94830,
+			"text": 2242,
+			"accent": 137
 		},
 		"multi": {
 			"width": 436,
-			"height": 395,
+			"height": 494,
 			"distinct": 731,
-			"dark": 160530,
-			"text": 3541,
-			"accent": 20
+			"dark": 202915,
+			"text": 3625,
+			"accent": 48
 		},
 		"light": {
 			"width": 436,
-			"height": 230,
-			"distinct": 516,
-			"dark": 894,
-			"text": 98132,
-			"accent": 0
+			"height": 213,
+			"distinct": 448,
+			"dark": 880,
+			"text": 90267,
+			"accent": 77
 		}
 	},
 	"widths": {
 		"300": {
 			"width": 352,
-			"height": 277,
-			"distinct": 605,
-			"dark": 91117,
-			"text": 2049,
-			"accent": 20
+			"height": 296,
+			"distinct": 573,
+			"dark": 96820,
+			"text": 2164,
+			"accent": 48
 		},
 		"520": {
 			"width": 572,
-			"height": 277,
-			"distinct": 611,
-			"dark": 151397,
-			"text": 2049,
-			"accent": 20
+			"height": 296,
+			"distinct": 586,
+			"dark": 161060,
+			"text": 2164,
+			"accent": 48
 		}
 	}
 }

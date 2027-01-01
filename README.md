@@ -230,7 +230,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1
 
 | 分组 | 里面是什么 |
 | --- | --- |
-| 预览 | **不是配置项**，没有「恢复默认」：样卡与真卡用同一份配置、同一套尺寸。底边那颗「在桌面上弹一张看看」让真卡出现在桌面（点应用会当场重画）。点样卡上任一行跳到「文字」 |
+| 预览 | **不是配置项**，没有「恢复默认」：样卡与真卡用同一份配置、同一套尺寸，卡片外可切「单卡 / 多条」版式，底部提示固定在卡片最下面。「在桌面上弹一张看看」在卡片外的工具条上，让真卡出现在桌面（点应用会当场重画）。点样卡上任一行跳到「文字」 |
 | 文字 | 8 类文字的字号、颜色与**字重**：点名字切换，只显示当前那一类。字号框里填的是**现在实际用的值**（改成 0 才回默认）；颜色是 11 颗色块 + 一个能写 `#RRGGBB` 的框；字重是「跟随版式 / 常规 / 加粗」三态。**微软雅黑没有真正的半粗**，所以对默认半粗的类别（标题 / 项目名 / 状态词）选「加粗」看不出差别，真正有用的是「常规」 |
 | 卡片 | 显示哪几块（7 颗开关）、宽度、配色（auto / light / dark）、卡片底色、左侧竖条 |
 | 位置与停留 | 落点九宫格、停留秒数、距屏幕边缘、记住拖过的位置 |
@@ -348,10 +348,10 @@ if (nudge && typeof nudge.push === "function") {
 ## 自测与探针
 
 ```powershell
-# 全量：376 项，含真起窗口、双卡抢槽位、预览原地重画
+# 全量：409 项，含真起窗口、双卡抢槽位、预览原地重画、常驻 helper 与 TTS/预览/跨实例接管
 node scripts/selftest.mjs
 
-# CI 跑这个：353 项，跳过需要交互桌面的两段
+# CI 跑这个：375 项，跳过需要交互桌面的真窗口段
 node scripts/selftest.mjs --no-live
 
 # 改了版式、确认新样子对了之后，重生像素基线
@@ -500,12 +500,14 @@ dsh-nudge/
 ├─ lib/
 │  ├─ index.js           插件逻辑：事件钩子、合并去重、配置校验、helper 进程管理、nudge 服务
 │  ├─ popup.ps1          WPF 弹窗（纯 ASCII，含快照模式、原生通知与预览原地重画）
+│  ├─ popup-resident.ps1 常驻 helper（由 tools/perf-resident.ps1 从 popup.ps1 生成，复用同一 STA 线程与 Application）
 │  └─ voices/            内置短句片段（预制语音回退用）
 ├─ scripts/
 │  ├─ install.ps1        注册进 profile（幂等、备份、失败回滚）
 │  ├─ uninstall.ps1      从 profile 摘除
 │  ├─ dsh-deps.ps1       共用：找 DSH 自带的 node + pnpm
-│  ├─ selftest.mjs       376 项自测（`--no-live` 353 项、`--update-baseline` 重生基线）
+│  ├─ selftest.mjs       409 项自测（`--no-live` 375 项、`--update-baseline` 重生基线）
+│  ├─ property.mjs       属性测试（33 组，固定种子可复现）
 │  └─ demo.mjs           假会话演示：不起 DSH、不改 profile，直接弹三张示例卡
 ├─ tools/
 │  ├─ release.ps1        一条命令发版（自测 → 版本号 → tag → 索引指针 → Release → push）
@@ -516,13 +518,15 @@ dsh-nudge/
 │  └─ probe-*.ps1|mjs    六个真机探针（见「自测与探针」）
 ├─ .github/workflows/selftest.yml  CI：windows-latest 跑 `--no-live` 与版本号自洽检查
 ├─ screenshots/          三态卡片图（纯色底，无桌面内容）
-└─ docs/api-notes.md     事件源与弹窗选型的取证笔记（带源码行号）
+└─ docs/
+   ├─ api-notes.md     事件源与弹窗选型的取证笔记（带源码行号）
+   └─ invariants.md    隐式不变量审计与反例（INV-01..10）
 ```
 
 ## 实现要点（踩过的坑）
 
 - **Host 里没有 Electron**：DSH 的 Host 是 `ELECTRON_RUN_AS_NODE` 子进程，拿不到 `Notification`，所以弹窗交给 `powershell.exe -STA` 的 WPF 窗口。
-- **一次性 helper，不用常驻 + stdin**：PowerShell 5.1 的 `[Console]::In` 在重定向管道下会把命令压到下一次写入才交付（实测延迟数秒乃至挂死）。每条提醒起一个一次性进程，payload 走命令行 base64；超过 24000 字符（Windows 整条命令行上限 32767）时改走 `-PayloadFile`。
+- **常驻 helper 用自建 stdin 泵，不用 `[Console]::In`/`StreamReader.Peek()`**：PowerShell 5.1 在重定向 stdin 下 `Peek()` 只能读到第一条消息，因此常驻脚本用 C# `DshNudgeResident.StdinPump`（后台线程 `ReadLine()` 入 `ConcurrentQueue`，STA `DispatcherTimer` 取队列）驱动多张卡；一次性路径仍保留（`DSH_NUDGE_RESIDENT=0` 或自定义 `popupScript` 时回退），payload 超过 24000 字符改走 `-PayloadFile`。
 - **状态行必须写裸 stdout**：`Write-Output` / `[Console]::Out` 在 dispatcher 回调里不会及时冲刷，改用 `[Console]::OpenStandardOutput()` 直接写字节。
 - **窗口可能被隐藏启动**：宿主用 `windowsHide` 拉起 helper 时，首个 WPF 窗口会带着隐藏标志出现，`Show()` 之后要 `ShowWindow(SW_SHOWNOACTIVATE)` + `SetWindowPos(HWND_TOPMOST, …NOACTIVATE)` 强制可见。
 - **脚本保持纯 ASCII**：PowerShell 5.1 把无 BOM 的 UTF-8 当 ANSI 读，中文注释会乱码甚至语法错误。`lib/popup.ps1` 里没有非 ASCII 字节（自测会数），所有中文（含剪贴板抬头）由 `index.js` 的 payload 下发；要写中文的 `tools/release.ps1` 则存成 UTF-8 with BOM。
@@ -533,7 +537,7 @@ dsh-nudge/
 - **非 Windows 直接不注册**：`package.json` 的 `os` 只在安装期拦，开发态跨平台会每回合 spawn 失败刷警告。
 - **阴影是窗口的一部分**：`ShadowPad = 14` 的 halo 让可见边框比窗口内缩 14px，只按窗口贴角会让边框离屏幕边缘变成 `margin + 14`；所以窗口向右下多伸出 `ShadowPad`，把阴影交给屏幕边缘裁。
 - **后台原生通知只在真卡传 `-NotificationOnly`**：曾只挂在预览分支，真卡永远弹 WPF 卡，原生通知功能名存实亡；现在真卡且 `nativeNotice === true` 且用内置脚本时才追加，预览绝不带。
-- **版本自检必须真的跑到**：自测脚本的汇总与 `process.exit` 曾在文件中间，后加的回归块永远不执行；现已移到文件末尾，376 条断言全部生效。
+- **版本自检必须真的跑到**：自测脚本的汇总与 `process.exit` 曾在文件中间，后加的回归块永远不执行；现已移到文件末尾，409 条断言全部生效。
 - **版式不能只靠人眼盯**：快照尺寸与像素统计固化在 `tools/snapshot-baseline.json`，忘了重生基线就红。
 - **浏览器半身不是 ESM，也不需要构建**：`client.js` 是包在 `window.__ModuleLoader__.load({ id, factory })` 里的经典脚本，宿主把它挂到 `/plugins/<包名>/client.js`；`require` 只能拿共享模块表里的包（这里只要 `react`），所以手写 `createElement`、不引 JSX、不引第三方库。要让 DSH 认它，`package.json` 得同时给 `exports["./client"]` 与 `dsh.client.platform: "web"`。
 - **设置页的写操作只有一条路**：`kinds.completed` 这种必须走 `mutate([{ op: "set", path: ["kinds", "completed"], value }], revision)`，revision 用 `getSnapshot()` 里那份——写旧了会被设置服务当冲突拒掉。
