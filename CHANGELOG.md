@@ -4,8 +4,7 @@
 >
 > 安装包与正式发布请见 [Releases](https://github.com/HalfDone03/dsh-nudge/releases)。
 
-## 未发布
-
+## 2.5.0 - 2027-01-02
 - 二次性能与体验优化（在常驻链路之上继续压低延迟与宿主 CPU 开销）：
   - 常驻启动预热补上 **`Show-Card` 本体离屏预热**（透明不可见、不发声、不发状态、跳过槽位 Mutex 抢占、预热后立即关闭）：此前只预热了 `New-Card`，常驻宣布 ready 后的第 1 张真实卡仍要现场编译/JIT 近 900 行的 `Show-Card` 与 Loaded 定位链，实测从 **~607ms 降到 ~199–280ms（约快 62%）**，第 2 张起稳态 **112–158ms**，同进程内试听也降到 **~99ms**；
   - 新增 `liveConfig.current()` 非枚举快照入口，并在 `buildCardPayload`、`soundFor`、`stayFor`、`showResident`、`refreshPreview` 与预览监听里统一走一次快照读取：此前读 `view` 的每个字段 getter 都会做一次全量 `plainValue` + `JSON.stringify`，一次卡片构造/样式指纹要重复几十次；实测批量字段读取微基准从 225ms 降到 14.7ms（约 **15.4 倍**），同步改配置仍然立即生效；

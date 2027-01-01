@@ -445,7 +445,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\release.ps1 -Version
 
 ## 版本
 
-当前 **2.4.1**（2026-12-31）。逐条改动看 [CHANGELOG.md](CHANGELOG.md)，带说明的发布记录在 [Releases](https://github.com/HalfDone03/dsh-nudge/releases)。
+当前 **2.5.0**（2027-01-02）。逐条改动看 [CHANGELOG.md](CHANGELOG.md)，带说明的发布记录在 [Releases](https://github.com/HalfDone03/dsh-nudge/releases)。
 
 | 版本 | 日期 | 一句话 |
 | --- | --- | --- |
